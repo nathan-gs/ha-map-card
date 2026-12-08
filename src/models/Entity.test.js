@@ -375,4 +375,21 @@ describe('Entity place pill (display: pill)', () => {
 
     expect(entity._markerEl.hass).toBe(nextHass);
   });
+
+  it('computes rotation from heading_attribute + heading_offset and updates _markerEl (#209)', async () => {
+    const entity = makeEntity('icon', 'home');
+    entity.config.headingAttribute = 'direction';
+    entity.config.headingOffset = 180;
+    entity.hass.states['device_tracker.mom_location'].attributes.direction = -45;
+
+    expect(entity.rotation).toBe(135);
+
+    entity.marker = { setLatLng: jest.fn() };
+    entity._markerEl = { hass: entity.hass, rotation: null };
+    entity._lastSetLatLng = new L.LatLng(1, 2);
+    entity.map = { distance: jest.fn(() => 0) };
+
+    await entity.update();
+    expect(entity._markerEl.rotation).toBe(135);
+  });
 });

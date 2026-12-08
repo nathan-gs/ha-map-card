@@ -567,6 +567,30 @@ describe("EntitiesRenderService", () => {
       expect(bounds.contains(latLng(10, 20))).toBe(true);
       expect(bounds.contains(latLng(30, 40))).toBe(true);
     });
+
+    it("keeps map centered and adjusts zoom only when focus_follow is 'zoom' with optional focus_radius (#140)", () => {
+      const map = {
+        getBoundsZoom: jest.fn(() => 14),
+        setView: jest.fn(),
+        once: jest.fn(),
+        distance: jest.fn((a, b) => (b.lat === 50 ? 999999 : 500)),
+      };
+      const focusFollow = new FocusFollowConfig("zoom", 0, false, 1000);
+      const service = new EntitiesRenderService(map, { states: {} }, focusFollow, [], {}, {}, {}, false, false, { x: 10, y: 20 });
+      service.entities = [
+        { latLng: new LatLng(10.01, 20.02), config: { focusOnFit: true } },
+        { latLng: new LatLng(50, 50), config: { focusOnFit: true } }, // outside focus_radius
+      ];
+
+      service.updateInitialView();
+
+      expect(map.getBoundsZoom).toHaveBeenCalledTimes(1);
+      const bounds = map.getBoundsZoom.mock.calls[0][0];
+      expect(bounds.contains(latLng(10.01, 20.02))).toBe(true);
+      expect(bounds.contains(latLng(9.99, 19.98))).toBe(true); // mirrored symmetrically around (10, 20)
+      expect(bounds.contains(latLng(50, 50))).toBe(false); // excluded by focus_radius
+      expect(map.setView).toHaveBeenCalledWith([10, 20], 14);
+    });
   });
 });
 

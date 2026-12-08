@@ -98,6 +98,9 @@ export default class EntityConfig {
     // If historyLineColor not set, inherit icon color
     this.color = config.color ?? this._generateRandomColor();
     this.ignoreIfUnavailable = Boolean(config.ignore_if_unavailable);
+    this.headingAttribute = config.heading_attribute ?? null;
+    const parsedHeadingOffset = Number(config.heading_offset);
+    this.headingOffset = !isNaN(parsedHeadingOffset) ? parsedHeadingOffset : 0;
     this.gradualOpacity = config.gradual_opacity ? config.gradual_opacity : undefined;
 
     // Get history value to use (normal of default)

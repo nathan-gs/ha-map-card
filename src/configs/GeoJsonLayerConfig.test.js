@@ -2,8 +2,15 @@ import GeoJsonLayerConfig from "./GeoJsonLayerConfig.js";
 import { describe, expect, it } from "@jest/globals";
 
 describe("GeoJsonLayerConfig", () => {
-  it("throws when entity is missing", () => {
-    expect(() => new GeoJsonLayerConfig({})).toThrow(/entity/);
+  it("throws when neither entity nor url is provided", () => {
+    expect(() => new GeoJsonLayerConfig({})).toThrow(/entity.*url/);
+  });
+
+  it("accepts an external url without an entity (#117)", () => {
+    const cfg = new GeoJsonLayerConfig({ url: "/local/zones.geojson", color: "#ff7800" });
+    expect(cfg.entity).toBeNull();
+    expect(cfg.url).toBe("/local/zones.geojson");
+    expect(cfg.color).toBe("#ff7800");
   });
 
   it("applies defaults and returns Leaflet style object", () => {

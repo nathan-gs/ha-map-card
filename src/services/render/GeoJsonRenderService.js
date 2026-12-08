@@ -12,7 +12,7 @@ export default class GeoJsonRenderService {
   hass;
   /** @type {[GeoJsonLayerConfig]} */
   configs = [];
-  /** @type {Map<string, {layer: L.GeoJSON, config: GeoJsonLayerConfig, renderedState?: object}>} */
+  /** @type {Map<string, {layer: L.GeoJSON, config: GeoJsonLayerConfig, renderedState?: object, fetched?: boolean, abortController?: AbortController}>} */
   layers = new Map();
 
   /**
@@ -46,23 +46,31 @@ export default class GeoJsonRenderService {
         });
 
         layer.addTo(this.map);
-        this.layers.set(config.entity, { layer, config });
-        Logger.debug(`[GeoJsonRenderService]: Created layer for entity ${config.entity}`);
+        const key = config.entity || config.url;
+        this.layers.set(key, { layer, config });
+        Logger.debug(`[GeoJsonRenderService]: Created layer for ${key}`);
       } catch (e) {
-        Logger.error(`[GeoJsonRenderService]: Failed to create layer for ${config.entity}`, e);
+        Logger.error(`[GeoJsonRenderService]: Failed to create layer for ${config.entity || config.url}`, e);
       }
     });
   }
 
   /**
-   * Render/update GeoJSON data from entity states
+   * Render/update GeoJSON data from entity states or external URLs
    * @param {object} hass - Home Assistant object (optional, uses stored if not provided)
    */
   render(hass) {
     if (hass) this.hass = hass;
 
-    this.layers.forEach((entry, entityId) => {
+    this.layers.forEach((entry, key) => {
       const { layer, config } = entry;
+      if (config.url) {
+        if (!entry.fetched) {
+          entry.fetched = true;
+          this._loadGeoJsonFromUrl(entry, key);
+        }
+        return;
+      }
       // Home Assistant replaces state objects on change; skip unrelated updates.
       const entityState = this.hass.states[config.entity];
       if (entry.renderedState === entityState) {
@@ -76,15 +84,41 @@ export default class GeoJsonRenderService {
           // Clear existing data and add new
           layer.clearLayers();
           layer.addData(geoJsonData);
-          Logger.debug(`[GeoJsonRenderService]: Updated layer for ${entityId}`);
+          Logger.debug(`[GeoJsonRenderService]: Updated layer for ${key}`);
         } else {
           // No data available, clear the layer
           layer.clearLayers();
         }
       } catch (e) {
-        Logger.error(`[GeoJsonRenderService]: Failed to update layer for ${entityId}`, e);
+        Logger.error(`[GeoJsonRenderService]: Failed to update layer for ${key}`, e);
       }
     });
+  }
+
+  async _loadGeoJsonFromUrl(entry, key) {
+    const { layer, config } = entry;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    entry.abortController = controller;
+    try {
+      const response = await fetch(config.url, controller ? { signal: controller.signal } : undefined);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} fetching GeoJSON from ${config.url}`);
+      }
+      let data = await response.json();
+      if (config.attribute) {
+        data = this._getNestedValue(data, config.attribute);
+      }
+      const geoJsonData = this._normalizeGeoJson(data);
+      if (geoJsonData && this.layers.has(key)) {
+        layer.clearLayers();
+        layer.addData(geoJsonData);
+        Logger.debug(`[GeoJsonRenderService]: Loaded external GeoJSON layer from ${config.url}`);
+      }
+    } catch (e) {
+      if (e?.name !== "AbortError") {
+        Logger.error(`[GeoJsonRenderService]: Failed to fetch GeoJSON from ${config.url}`, e);
+      }
+    }
   }
 
   /**
@@ -207,7 +241,8 @@ export default class GeoJsonRenderService {
    * Clean up layers when component is disconnected
    */
   cleanup() {
-    this.layers.forEach(({ layer }) => {
+    this.layers.forEach(({ layer, abortController }) => {
+      abortController?.abort();
       layer.remove();
     });
     this.layers.clear();

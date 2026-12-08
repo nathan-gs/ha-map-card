@@ -33,6 +33,7 @@ export default class MapCardEntityMarker extends LitElement {
       'tapAction': {attribute: false},
       'extraCssClasses': {type: String, attribute: 'extra-css-classes'},
       'badge': {attribute: false},
+      'rotation': {type: Number},
     };
   }
 
@@ -100,6 +101,7 @@ export default class MapCardEntityMarker extends LitElement {
             "border-color": this.color,
             "height": `${this.size}px`,
             "width": `${this.size}px`,
+            "transform": (this.rotation != null && !isNaN(this.rotation)) ? `rotate(${this.rotation}deg)` : undefined,
           })}
           @click=${this._badgeTap}
           >

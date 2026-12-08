@@ -41,7 +41,10 @@ export default class EntitiesRenderService {
   /** @type {boolean} */
   _isAutoFitting = false;
 
-  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true) {
+  /** @type {{entity?: string, x?: number, y?: number}|null} */
+  focusCenter = null;
+
+  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null) {
     this.map = map;
     this.hass = hass;
     this.focusFollowConfig = focusFollowConfig;
@@ -51,6 +54,7 @@ export default class EntitiesRenderService {
     this.historyService = historyService;
     this.isDarkMode = isDarkMode;
     this.clusterMarkers = clusterMarkers;
+    this.focusCenter = focusCenter;
   }
 
   setup() {
@@ -248,7 +252,17 @@ export default class EntitiesRenderService {
     }
   }
 
-  _getFitPoints() {
+  _resolveFocusCenter() {
+    if (this.focusCenter?.entity && this.hass?.states?.[this.focusCenter.entity]) {
+      return HaMapUtilities.getEntityLatLng(this.focusCenter.entity, this.hass.states);
+    }
+    if (Number.isFinite(this.focusCenter?.x) && Number.isFinite(this.focusCenter?.y)) {
+      return [this.focusCenter.x, this.focusCenter.y];
+    }
+    return null;
+  }
+
+  _getFitPoints(center = null) {
     const points = [];
     this.entities
       .filter((e) => e.config.focusOnFit)
@@ -265,6 +279,9 @@ export default class EntitiesRenderService {
           }
         }
       });
+    if (this.focusFollowConfig.hasRadius && center && typeof this.map?.distance === "function") {
+      return points.filter((pt) => this.map.distance(center, pt) <= this.focusFollowConfig.radiusMeters);
+    }
     return points;
   }
 
@@ -275,10 +292,31 @@ export default class EntitiesRenderService {
     if(this.isFollowPaused) {
       return;
     }
-    const points = this._getFitPoints();
+    const center = this._resolveFocusCenter();
+    const points = this._getFitPoints(center);
     if(points.length === 0) {
       return;
     }
+
+    if (this.focusFollowConfig.isZoomOnly && center) {
+      const [cLat, cLng] = center;
+      const symmetricPoints = [center];
+      points.forEach((pt) => {
+        const pLat = pt.lat ?? pt[0];
+        const pLng = pt.lng ?? pt[1];
+        symmetricPoints.push([pLat, pLng], [2 * cLat - pLat, 2 * cLng - pLng]);
+      });
+      const bounds = (new LatLngBounds(symmetricPoints)).pad(0.1);
+      const zoom = this.map.getBoundsZoom(bounds);
+      this._isAutoFitting = true;
+      this.map.once('moveend', () => {
+        this._isAutoFitting = false;
+      });
+      this.map.setView(center, zoom);
+      Logger.debug("[EntitiesRenderService.updateInitialView]: Zoom-only fit around center to zoom " + zoom);
+      return;
+    }
+
     // If not, get bounds of all markers rendered
     const bounds = (new LatLngBounds(points)).pad(0.1);
     if(this.focusFollowConfig.isContains) {
@@ -295,7 +333,7 @@ export default class EntitiesRenderService {
   }
 
   setInitialView() {
-    const points = this._getFitPoints();
+    const points = this._getFitPoints(this._resolveFocusCenter());
     if(points.length === 0) {
       return;
     }
