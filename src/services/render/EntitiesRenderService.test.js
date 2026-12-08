@@ -220,7 +220,7 @@ describe("EntitiesRenderService", () => {
       entitiesRenderService.entities = testDataToMarker(testData);
 
       entitiesRenderService.setInitialView();
-      expect(map.fitBounds).toBeCalledWith({"_northEast": {"lat": 2.2, "lng": 3.9000000000000004}, "_southWest": {"lat": 1, "lng": -5.7}});
+      expect(map.fitBounds).toHaveBeenCalledWith({"_northEast": {"lat": 2.2, "lng": 3.9000000000000004}, "_southWest": {"lat": 1, "lng": -5.7}});
     });
   });
 
@@ -243,7 +243,7 @@ describe("EntitiesRenderService", () => {
 
       entitiesRenderService.entities = testDataToMarker(testData, false);
       entitiesRenderService.updateInitialView();
-      expect(map.fitBounds).not.toBeCalled();
+      expect(map.fitBounds).not.toHaveBeenCalled();
       
   });
 
@@ -266,7 +266,7 @@ describe("EntitiesRenderService", () => {
 
     entitiesRenderService.entities = testDataToMarker(testData);
     entitiesRenderService.updateInitialView();
-    expect(map.fitBounds).not.toBeCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
   it("in case of FocusFollow.isContains", () => {
@@ -288,7 +288,7 @@ describe("EntitiesRenderService", () => {
 
     entitiesRenderService.entities = testDataToMarker(testData);
     entitiesRenderService.updateInitialView();
-    expect(map.fitBounds).not.toBeCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
   it("in case of FocusFollow.isContains and bounds not contains", () => {
@@ -311,7 +311,7 @@ describe("EntitiesRenderService", () => {
 
     entitiesRenderService.entities = testDataToMarker(testData);
     entitiesRenderService.updateInitialView();
-    expect(map.fitBounds).toBeCalled();
+    expect(map.fitBounds).toHaveBeenCalled();
   });
 
   it("in case of FocusFollow.isRefocus", () => {
@@ -334,7 +334,7 @@ describe("EntitiesRenderService", () => {
 
     entitiesRenderService.entities = testDataToMarker(testData);
     entitiesRenderService.updateInitialView();
-    expect(map.fitBounds).toBeCalled();
+    expect(map.fitBounds).toHaveBeenCalled();
   });
 
   describe("follow pause", () => {
@@ -367,12 +367,12 @@ describe("EntitiesRenderService", () => {
 
       entitiesRenderService.setup();
 
-      expect(map.on).toBeCalledWith('mousedown', expect.any(Function));
-      expect(map.on).toBeCalledWith('dragstart', expect.any(Function));
-      expect(map.on).toBeCalledWith('zoomstart', expect.any(Function));
-      expect(map.on).toBeCalledWith('mouseup', expect.any(Function));
-      expect(map.on).toBeCalledWith('dragend', expect.any(Function));
-      expect(map.on).toBeCalledWith('zoomend', expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith('mousedown', expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith('dragstart', expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith('zoomstart', expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith('mouseup', expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith('dragend', expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith('zoomend', expect.any(Function));
     });
 
     it("does not register listeners when focus_follow is none", () => {
@@ -382,7 +382,7 @@ describe("EntitiesRenderService", () => {
 
       entitiesRenderService.setup();
 
-      expect(map.on).not.toBeCalled();
+      expect(map.on).not.toHaveBeenCalled();
     });
 
     it("does not register listeners when no pause is configured", () => {
@@ -392,7 +392,7 @@ describe("EntitiesRenderService", () => {
 
       entitiesRenderService.setup();
 
-      expect(map.on).not.toBeCalled();
+      expect(map.on).not.toHaveBeenCalled();
     });
 
     it("skips fitBounds while follow is paused", () => {
@@ -409,7 +409,7 @@ describe("EntitiesRenderService", () => {
 
       entitiesRenderService.updateInitialView();
 
-      expect(map.fitBounds).not.toBeCalled();
+      expect(map.fitBounds).not.toHaveBeenCalled();
     });
 
     it("re-fits the view immediately once the pause timeout elapses, without waiting for an entity update", () => {
@@ -424,12 +424,12 @@ describe("EntitiesRenderService", () => {
 
       handlers.dragstart();
       handlers.dragend();
-      expect(map.fitBounds).not.toBeCalled();
+      expect(map.fitBounds).not.toHaveBeenCalled();
 
       jest.advanceTimersByTime(5000);
 
       expect(entitiesRenderService.isFollowPaused).toBe(false);
-      expect(map.fitBounds).toBeCalled();
+      expect(map.fitBounds).toHaveBeenCalled();
     });
 
     it("pauses on drag start and resumes after the configured timeout on drag end", () => {
@@ -502,12 +502,12 @@ describe("EntitiesRenderService", () => {
 
       entitiesRenderService.cleanup();
 
-      expect(map.off).toBeCalledWith('mousedown', expect.any(Function));
-      expect(map.off).toBeCalledWith('dragstart', expect.any(Function));
-      expect(map.off).toBeCalledWith('zoomstart', expect.any(Function));
-      expect(map.off).toBeCalledWith('mouseup', expect.any(Function));
-      expect(map.off).toBeCalledWith('dragend', expect.any(Function));
-      expect(map.off).toBeCalledWith('zoomend', expect.any(Function));
+      expect(map.off).toHaveBeenCalledWith('mousedown', expect.any(Function));
+      expect(map.off).toHaveBeenCalledWith('dragstart', expect.any(Function));
+      expect(map.off).toHaveBeenCalledWith('zoomstart', expect.any(Function));
+      expect(map.off).toHaveBeenCalledWith('mouseup', expect.any(Function));
+      expect(map.off).toHaveBeenCalledWith('dragend', expect.any(Function));
+      expect(map.off).toHaveBeenCalledWith('zoomend', expect.any(Function));
     });
 
     it("does not treat its own animated auto-fit as a user interaction until the animation settles", () => {
@@ -523,7 +523,7 @@ describe("EntitiesRenderService", () => {
       // Programmatic refocus: fitBounds animates, so zoomend fires asynchronously
       // well after this call returns, while _isAutoFitting is still true.
       entitiesRenderService.updateInitialView();
-      expect(map.fitBounds).toBeCalledTimes(1);
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
       expect(entitiesRenderService._isAutoFitting).toBe(true);
 
       // zoomstart/zoomend caused by our own animation must be ignored.

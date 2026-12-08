@@ -36,7 +36,7 @@ describe("MapConfig", () => {
     });
 
     it("complains when neither a [X, Y], an entity or a focus entity is given", () => {
-      expect(() =>  new MapConfig({})).toThrowError("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
+      expect(() =>  new MapConfig({})).toThrow("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
     });
 
   });
