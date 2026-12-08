@@ -327,4 +327,38 @@ describe('Entity place pill (display: pill)', () => {
   it('tooltip is the friendly name when display is not pill', () => {
     expect(makeEntity('marker', 'Extended Family').tooltip).toBe('Mom Location');
   });
+
+  it('waits for map.whenReady before attaching zoomend for pill markers (#231)', () => {
+    let zoom = undefined;
+    let readyCallback;
+    const pillMap = {
+      getZoom: jest.fn(() => zoom),
+      whenReady: jest.fn((cb) => { readyCallback = cb; }),
+      on: jest.fn(),
+      off: jest.fn(),
+      addLayer: jest.fn(),
+      removeLayer: jest.fn(),
+    };
+    const entity = makeEntity('pill', 'home');
+    entity.map = pillMap;
+    entity.createMapMarker = jest.fn(() => ({
+      addTo: jest.fn(),
+      remove: jest.fn(),
+    }));
+
+    entity.setup(null);
+
+    expect(pillMap.on).not.toHaveBeenCalled();
+    expect(pillMap.whenReady).toHaveBeenCalledTimes(1);
+
+    // Simulate Leaflet completing initial load at zoom 16 (>= pillCalloutMinZoom 15)
+    zoom = 16;
+    readyCallback();
+
+    expect(entity.createMapMarker).toHaveBeenCalledTimes(2);
+    expect(pillMap.on).toHaveBeenCalledWith('zoomend', entity._onZoomEnd);
+
+    entity.cleanup();
+    expect(pillMap.off).toHaveBeenCalledWith('zoomend', expect.any(Function));
+  });
 });
