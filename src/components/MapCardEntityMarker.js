@@ -1,4 +1,6 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
+import "./MapCardEntityBadge";
 
 /**
  * Picture markers only get a text overlay when the user asked for one.
@@ -15,6 +17,7 @@ export function shouldOverlayPictureLabel(prefix, suffix, label) {
 export default class MapCardEntityMarker extends LitElement {
   static get properties() {
     return {
+      'hass': {attribute: false},
       'entityId': {type: String, attribute: 'entity-id'},
       'title': {type: String, attribute: 'title'},
       'label': {type: String, attribute: 'label'},
@@ -27,17 +30,18 @@ export default class MapCardEntityMarker extends LitElement {
       'callout': {type: String, attribute: 'callout'},
       'color': {type: String, attribute: 'color'},
       'size': {type: Number},
-      'tapAction': {type: Object, attribute: 'tap-action'},
+      'tapAction': {attribute: false},
       'extraCssClasses': {type: String, attribute: 'extra-css-classes'},
+      'badge': {attribute: false},
     };
   }
 
   render() {
     // When the entity is inside a named place, render a horizontal "pill":
     // a stadium outline holding two circles - the zone icon (left) and the
-    // entity's initials (right). Otherwise fall back to the normal marker.
+    // entity's picture or initials (right). Otherwise fall back to the normal marker.
     if (this.placeIcon) {
-      // Pill: zone icon (left) + initials (right). Geometry must match
+      // Pill: zone icon (left) + picture/initials (right). Geometry must match
       // Entity.createMapMarker. When `callout` is on (zoomed in) the pill sits
       // up-left of the point with a thin leader line down-right to a dot on the
       // exact location; otherwise it just centers on the point (no leader).
@@ -84,15 +88,36 @@ export default class MapCardEntityMarker extends LitElement {
         </div>
       `;
     }
+
+    const badgeRatio = 2.5; // ratio of marker size to badge size
+    const markerSize = this.size ? Number(this.size) : 48;
+    const badgeSize = Math.floor(markerSize / badgeRatio);
+
     return html`
         <div
           class="marker ${this.picture ? "picture" : ""}  ${this.extraCssClasses ? this.extraCssClasses : ""}"
-          style="border-color: ${this.color}; height: ${this.size}px; width: ${this.size}px;"
+          style=${styleMap({
+            "border-color": this.color,
+            "height": `${this.size}px`,
+            "width": `${this.size}px`,
+          })}
           @click=${this._badgeTap}
           >
           ${this._inner()}
         </div>
-      `;
+      ${this.badge
+        ? html`<map-card-entity-badge
+            .hass=${this.hass}
+            .badge=${this.badge}
+            .borderColor=${this.color}
+            .badgeSize=${badgeSize}
+            style=${styleMap({
+              "--marker-size": `${markerSize}px`,
+              "--badge-size": `${badgeSize}px`,
+            })}
+          ></map-card-entity-badge>`
+        : nothing}
+    `;
   };
 
   _badgeTap(ev) {

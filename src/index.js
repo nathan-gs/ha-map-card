@@ -1,6 +1,7 @@
 import L from "leaflet";
 import MapCard from "./components/MapCard.js"
 import MapCardEntityMarker from "./components/MapCardEntityMarker.js"
+import MapCardEntityBadge from "./components/MapCardEntityBadge.js"
 
 // Leaflet's UMD wrapper assigns itself to window.L on import, which can
 // overwrite Home Assistant's built-in ha-map Leaflet instance (and its
@@ -13,6 +14,7 @@ if (typeof L.noConflict === "function") {
 if (!customElements.get("map-card")) {
   customElements.define("map-card", MapCard);
   customElements.define("map-card-entity-marker", MapCardEntityMarker);
+  customElements.define("map-card-entity-badge", MapCardEntityBadge);
   console.info(
     `%cnathan-gs/ha-map-card: HA_MAP_CARD_VERSION`,
     'color: orange; font-weight: bold; background: black'

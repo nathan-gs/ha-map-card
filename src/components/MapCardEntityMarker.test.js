@@ -4,7 +4,12 @@ jest.mock("lit", () => ({
   LitElement: class {},
   html: (strings, ...values) => strings.reduce((out, str, i) => out + str + (values[i] ?? ""), ""),
   css: () => "",
+  nothing: "",
 }));
+jest.mock("lit/directives/style-map.js", () => ({
+  styleMap: (obj) => Object.entries(obj).map(([k, v]) => `${k}:${v}`).join(";"),
+}));
+jest.mock("./MapCardEntityBadge", () => ({}));
 
 import MapCardEntityMarker, { shouldOverlayPictureLabel } from "./MapCardEntityMarker.js";
 

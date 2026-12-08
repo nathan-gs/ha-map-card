@@ -396,6 +396,10 @@ export default class Entity {
         this._currentPlaceIcon = this.placeIcon;
       }
 
+      if (this._markerEl) {
+        this._markerEl.hass = this.hass;
+      }
+
       this.updateMarkerPosition();
     }
 
@@ -453,27 +457,31 @@ export default class Entity {
     const boxH = pillH + off;
     const callout = placeIcon != null && this.map.getZoom() >= this.config.pillCalloutMinZoom;
 
+    const entityMarker = document.createElement("map-card-entity-marker");
+    entityMarker.hass = this.hass;
+    entityMarker.entityId = this.id;
+    entityMarker.title = this.title;
+    entityMarker.label = this.config.label ?? "";
+    entityMarker.prefix = this.config.prefix;
+    entityMarker.suffix = this.config.suffix;
+    entityMarker.tooltip = this.tooltip;
+    entityMarker.icon = icon ?? "";
+    entityMarker.picture = picture ?? "";
+    entityMarker.placeIcon = placeIcon ?? "";
+    entityMarker.callout = String(callout);
+    entityMarker.color = this.config.color;
+    if (this.config.css) {
+      entityMarker.setAttribute("style", this.config.css);
+    }
+    entityMarker.size = this.config.size;
+    entityMarker.extraCssClasses = extraCssClasses;
+    entityMarker.tapAction = this.config.tapAction;
+    entityMarker.badge = this.config.badge;
+    this._markerEl = entityMarker;
+
     const marker = new Marker(this.latLng, {
       icon: new DivIcon({
-        html: `
-          <map-card-entity-marker
-            entity-id="${this.id}"
-            title="${this.title}"
-            label="${this.config.label ?? ""}"
-            prefix="${this.config.prefix}"
-            suffix="${this.config.suffix}"
-            tooltip="${this.tooltip}"
-            icon="${icon ?? ""}"
-            picture="${picture ?? ""}"
-            place-icon="${placeIcon ?? ""}"
-            callout="${callout}"
-            color="${this.config.color}"
-            style="${this.config.css}"
-            size="${this.config.size}"
-            extra-css-classes="${extraCssClasses}"
-            tap-action='${JSON.stringify(this.config.tapAction)}'
-          ></map-card-entity-marker>
-        `,
+        html: entityMarker,
         iconSize: placeIcon ? (callout ? [boxW, boxH] : [pillW, pillH]) : [s, s],
         iconAnchor: placeIcon ? (callout ? [boxW - 2, boxH - 2] : [pillW / 2, pillH / 2]) : [s / 2, s / 2],
         className: ''
@@ -509,6 +517,7 @@ export default class Entity {
 
       this.marker = null;
     }
+    this._markerEl = null;
 
     if (this.circle?.circle) {
       this.circle.circle.remove();

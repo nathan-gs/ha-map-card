@@ -361,4 +361,18 @@ describe('Entity place pill (display: pill)', () => {
     entity.cleanup();
     expect(pillMap.off).toHaveBeenCalledWith('zoomend', expect.any(Function));
   });
+
+  it('forwards updated hass to the live marker element on Entity.update() for badges (#196)', async () => {
+    const entity = makeEntity('marker', 'home');
+    entity.marker = { setLatLng: jest.fn() };
+    entity._markerEl = { hass: entity.hass };
+    entity._lastSetLatLng = new L.LatLng(1, 2);
+    entity.map = { distance: jest.fn(() => 0) };
+    const nextHass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.battery': { state: '80' } } };
+    entity.hass = nextHass;
+
+    await entity.update();
+
+    expect(entity._markerEl.hass).toBe(nextHass);
+  });
 });

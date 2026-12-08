@@ -10,6 +10,7 @@ import { describe, expect, it, jest, beforeEach } from "@jest/globals";
 
 jest.mock("./components/MapCard.js", () => ({ __esModule: true, default: class extends globalThis.HTMLElement {} }));
 jest.mock("./components/MapCardEntityMarker.js", () => ({ __esModule: true, default: class extends globalThis.HTMLElement {} }));
+jest.mock("./components/MapCardEntityBadge.js", () => ({ __esModule: true, default: class extends globalThis.HTMLElement {} }));
 
 const load = () => jest.isolateModules(() => { require("./index.js"); });
 
