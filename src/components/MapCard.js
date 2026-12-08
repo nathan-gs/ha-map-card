@@ -137,7 +137,7 @@ export default class MapCard extends LitElement {
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
             <ha-card header="${this._config.title}">
               <div id="mapContainer" style="min-height: ${this._config.mapHeight}px">
-                <div id="map" style="min-height: ${this._config.mapHeight}px">
+                <div id="map">
                   <ha-icon-button
                     label='Reset focus'
                     style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 75 : 11}px; left: 3px; z-index: 1;'
@@ -343,18 +343,31 @@ export default class MapCard extends LitElement {
   }
 
   static getStubConfig(hass) {
-    // Find a power entity for default
-    const sampleEntities = Object.keys(hass.states).filter(
-      (entityId) => {
-        const entity = hass.states[entityId];
-        return (entity.state && entity.attributes && entity.attributes.latitude && entity.attributes.longitude);
-      }
-    );
+    // Keep the card picker preview lightweight (#249): avoid history_start
+    // subscriptions and cap to at most 2 entities (preferring zone.home).
+    const hasCoords = (entityId) => {
+      const entity = hass?.states?.[entityId];
+      return Boolean(
+        entity?.state &&
+        entity?.attributes?.latitude != null &&
+        entity?.attributes?.longitude != null
+      );
+    };
 
-    // Sample config
+    const allWithCoords = Object.keys(hass?.states ?? {}).filter(hasCoords);
+    const sampleEntities = [];
+    if (allWithCoords.includes('zone.home')) {
+      sampleEntities.push('zone.home');
+    }
+    for (const entityId of allWithCoords) {
+      if (sampleEntities.length >= 2) break;
+      if (!sampleEntities.includes(entityId)) {
+        sampleEntities.push(entityId);
+      }
+    }
+
     return {
       type: 'custom:map-card',
-      history_start: '24 hours ago',
       entities: sampleEntities
     };
   }
@@ -369,13 +382,20 @@ export default class MapCard extends LitElement {
         overflow: hidden;
       }
       #mapContainer {
+        position: relative;
+        flex: 1 1 auto;
         border-radius: var(--ha-card-border-radius, 12px);
         overflow: hidden;
         z-index: 0;
-        height: 100%;
         width: 100%;
       }
+      /* Absolute positioning decouples Leaflet's container from flex sizing,
+         preventing a WebKit/Safari layout feedback loop that grows #map to
+         millions of pixels and triggers a tile-request storm (#218). */
       #map {
+        position: absolute;
+        inset: 0;
+        width: 100%;
         height: 100%;
       }
       .leaflet-pane {

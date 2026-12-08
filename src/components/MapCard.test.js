@@ -293,4 +293,47 @@ describe('MapCard', () => {
       expect(card._hasZoomControl()).toBe(false);
     });
   });
+
+  describe('getStubConfig', () => {
+    it('omits history_start and caps entities to at most 2, preferring zone.home (#249)', () => {
+      const hass = {
+        states: {
+          'device_tracker.a': { state: 'home', attributes: { latitude: 1, longitude: 2 } },
+          'device_tracker.b': { state: 'not_home', attributes: { latitude: 3, longitude: 4 } },
+          'zone.home': { state: 'zoning', attributes: { latitude: 5, longitude: 6 } },
+          'person.c': { state: 'home', attributes: { latitude: 7, longitude: 8 } },
+          'sensor.no_coords': { state: '10', attributes: {} },
+        },
+      };
+
+      const stub = MapCard.getStubConfig(hass);
+
+      expect(stub).toEqual({
+        type: 'custom:map-card',
+        entities: ['zone.home', 'device_tracker.a'],
+      });
+      expect(stub.history_start).toBeUndefined();
+    });
+
+    it('handles empty or zero-coordinate entities safely', () => {
+      expect(MapCard.getStubConfig({ states: {} })).toEqual({
+        type: 'custom:map-card',
+        entities: [],
+      });
+      expect(MapCard.getStubConfig({
+        states: { 'device_tracker.equator': { state: 'home', attributes: { latitude: 0, longitude: 0 } } },
+      })).toEqual({
+        type: 'custom:map-card',
+        entities: ['device_tracker.equator'],
+      });
+    });
+  });
+
+  describe('styles', () => {
+    it('positions #map absolutely inside a relatively positioned #mapContainer (#218)', () => {
+      const styles = String(MapCard.styles);
+      expect(styles).toMatch(/#mapContainer\s*\{[^}]*position:\s*relative;/);
+      expect(styles).toMatch(/#map\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
+    });
+  });
 });
