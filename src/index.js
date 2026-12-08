@@ -1,5 +1,14 @@
+import L from "leaflet";
 import MapCard from "./components/MapCard.js"
 import MapCardEntityMarker from "./components/MapCardEntityMarker.js"
+
+// Leaflet's UMD wrapper assigns itself to window.L on import, which can
+// overwrite Home Assistant's built-in ha-map Leaflet instance (and its
+// markerClusterGroup plugin, #161). Restore any prior window.L now that our
+// own bundled imports (including leaflet.markercluster) have attached to L.
+if (typeof L.noConflict === "function") {
+  L.noConflict();
+}
 
 if (!customElements.get("map-card")) {
   customElements.define("map-card", MapCard);

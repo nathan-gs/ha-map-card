@@ -136,7 +136,7 @@ export default class MapCard extends LitElement {
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
             <ha-card header="${this._config.title}">
-              <div id="mapContainer" style="min-height: ${this._config.mapHeight}px" @touchstart=${this._stopTouchStart}>
+              <div id="mapContainer" style="${this._config.isAutoSize ? 'aspect-ratio: 1 / 1;' : `min-height: ${this._config.mapHeight}px`}" @touchstart=${this._stopTouchStart}>
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
@@ -310,7 +310,7 @@ export default class MapCard extends LitElement {
   // The height of your card. Home Assistant uses this to automatically
   // distribute all cards over the available columns.
   getCardSize() {
-    return this._config.cardSize;
+    return this._config.isAutoSize ? 5 : this._config.cardSize;
   }
 
   connectedCallback() {

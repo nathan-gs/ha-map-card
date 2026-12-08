@@ -121,3 +121,15 @@ describe("MapConfig tile layer zoom defaults (#155)", () => {
     expect(cfg.tileLayers[0].options.maxZoom).toBe(17);
   });
 });
+
+describe("MapConfig card_size: auto (#72)", () => {
+  it("detects auto size and defaults to numeric size otherwise", () => {
+    const autoCfg = new MapConfig({ x: 0.1, y: 0.1, card_size: "auto" });
+    expect(autoCfg.isAutoSize).toBe(true);
+    expect(autoCfg.mapHeight).toBe(0);
+
+    const numCfg = new MapConfig({ x: 0.1, y: 0.1 });
+    expect(numCfg.isAutoSize).toBe(false);
+    expect(numCfg.mapHeight).toBe(270);
+  });
+});

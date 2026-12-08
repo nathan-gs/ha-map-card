@@ -54,7 +54,7 @@ export default class MapConfig {
   constructor(inputConfig) {
     this.title = inputConfig.title;
     this.focusEntity = inputConfig.focus_entity;
-    this.focusFollow = new FocusFollowConfig(inputConfig.focus_follow, inputConfig.focus_follow_pause);
+    this.focusFollow = new FocusFollowConfig(inputConfig.focus_follow, inputConfig.focus_follow_pause, inputConfig.focus_include_history);
     this.x = inputConfig.x;
     this.y = inputConfig.y;
     this.zoom = this._setConfigWithDefault(inputConfig.zoom, 12);
@@ -177,8 +177,16 @@ export default class MapConfig {
     return this.title != null;
   }
 
+  /** @returns {boolean} if card_size is set to 'auto' (square aspect ratio) */
+  get isAutoSize() {
+    return this.cardSize === 'auto';
+  }
+
   /** @returns {number} the map height */
   get mapHeight() {
+    if (this.isAutoSize) {
+      return 0;
+    }
     if (this.hasTitle) {
       return (this.cardSize * 50) + 20 - 76 - 2;
     } else {
