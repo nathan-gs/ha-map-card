@@ -98,18 +98,25 @@ export default class MapCard extends LitElement {
   }
 
   firstUpdated() {
-    if (this.hass) {
+    if (this.hass && this.isConnected) {
       this.setup();
     }
   };
 
   render() {
 
-    if (this.setupNeeded && this.hass && this.shadowRoot?.querySelector('#map')) {
+    // Never build a map on a card that is not in the page. Home Assistant can
+    // still call setConfig on a card it has just replaced (a websocket
+    // reconnect does this); building then gives a map whose one-shot initial
+    // view is skipped, which stays blank if the card is attached again and is
+    // otherwise never removed - a window listener keeps it alive.
+    // connectedCallback requests an update while a setup is pending, so the
+    // build simply happens on attach.
+    if (this.setupNeeded && this.hass && this.isConnected && this.shadowRoot?.querySelector('#map')) {
       this.setup();
     }
 
-    if (this.map) {
+    if (this.map && !HaMapUtilities.isZooming(this.map)) {
       this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
@@ -196,6 +203,8 @@ export default class MapCard extends LitElement {
 
     const mapEl = this.shadowRoot.querySelector('#map');
     let map = L.map(mapEl, this._config.mapOptions);
+    // Catch up on updates held back while zooming (see render)
+    map.on("zoomend", () => this.requestUpdate());
 
     // Add dark class if darkmode
     this._isDarkMode() ? mapEl.classList.add('dark') : mapEl.classList.add('light');
@@ -212,9 +221,82 @@ export default class MapCard extends LitElement {
 
 
   setConfig(config) {
+    const previousConfig = this.config;
+    const newMapConfig = new MapConfig(config);
+
+    const entitiesOnlyChanged =
+      previousConfig &&
+      !this.setupNeeded &&
+      this.map &&
+      this.entitiesRenderService &&
+      this._sameConfigExceptEntities(previousConfig, config);
+
     this.config = config;
-    this._config = new MapConfig(config);
+    this._config = newMapConfig;
+
+    if (entitiesOnlyChanged) {
+      const changedEntityIds = this._getChangedEntityIds(
+        previousConfig.entities ?? [],
+        config.entities ?? []
+      );
+
+      this.entitiesRenderService.reconfigure(
+        newMapConfig.entities,
+        this.hass,
+        changedEntityIds
+      );
+
+      this.setupNeeded = false;
+      return;
+    }
+
     this.setupNeeded = true;
+  }
+
+  _sameConfigExceptEntities(oldConfig, newConfig) {
+    const oldMapConfig = { ...oldConfig };
+    const newMapConfig = { ...newConfig };
+    delete oldMapConfig.entities;
+    delete newMapConfig.entities;
+
+    return this._serializeConfig(oldMapConfig) === this._serializeConfig(newMapConfig);
+  }
+
+  _getChangedEntityIds(oldEntities, newEntities) {
+    const oldById = new Map(
+      oldEntities.map((entity) => [this._getEntityId(entity), entity])
+    );
+
+    const newById = new Map(
+      newEntities.map((entity) => [this._getEntityId(entity), entity])
+    );
+
+    const allIds = new Set([
+      ...oldById.keys(),
+      ...newById.keys()
+    ]);
+
+    return new Set(
+      [...allIds].filter((id) => {
+        return this._serializeConfig(oldById.get(id)) !== this._serializeConfig(newById.get(id));
+      })
+    );
+  }
+
+  _serializeConfig(config) {
+    // Sort object keys recursively; array order still matters in card configuration.
+    return JSON.stringify(config, (key, value) => {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        return Object.fromEntries(
+          Object.keys(value).sort().map((key) => [key, value[key]])
+        );
+      }
+      return value;
+    });
+  }
+
+  _getEntityId(entity) {
+    return typeof entity === "string" ? entity : entity.entity;
   }
 
   // The height of your card. Home Assistant uses this to automatically

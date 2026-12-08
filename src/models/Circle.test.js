@@ -84,6 +84,34 @@ describe('Circle', () => {
 
 
   describe('update method', () => {
+    it('waits for a position before creating the circle and recovers on update', () => {
+      entity.latLng = null;
+      circle.setup();
+      expect(circle.circle).toBeUndefined();
+      circle.update();
+      expect(circle.circle).toBeUndefined();
+
+      entity.latLng = [34, -92];
+      circle.update();
+      expect(circle.circle.getLatLng()).toMatchObject({ lat: 34, lng: -92 });
+    });
+
+    it('does not replace the last valid circle position with null', () => {
+      circle.setup();
+      entity.latLng = null;
+      circle.update();
+      expect(circle.circle.getLatLng()).toMatchObject({ lat: 0, lng: 0 });
+    });
+
+    it('does not create a circle when disabled even after a position arrives', () => {
+      circle.config.enabled = false;
+      entity.latLng = null;
+      circle.setup();
+      entity.latLng = [34, -92];
+      circle.update();
+      expect(circle.circle).toBeUndefined();
+    });
+
     it('should update the circle\'s position and radius if it exists', () => {
       circle.entity.attributes = { radius: 0 };
       circle.config.source = "attribute";

@@ -154,9 +154,25 @@ export default class EntityHistoryManager {
     if(!this.hasHistory) {
       return;
     }
+    if (HaMapUtilities.isZooming(this.entity.map)) {
+      this.entity.map.once("zoomend", this.update, this);
+      return;
+    }
     this.history?.update().flat().forEach((marker) => {
       marker.addTo(this.historyLayerGroup);
     });
     this.entity.updateMarkerPosition();
   }
+
+  cleanup() {
+    this.historyService.unsubscribeEntity(this.entity.id);
+
+    if (this.historyLayerGroup) {
+      this.historyLayerGroup.remove();
+      this.historyLayerGroup = null;
+    }
+
+    this.history = null;
+  }
+
 }
