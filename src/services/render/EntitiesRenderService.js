@@ -1,4 +1,4 @@
-import L, {Map, LayerGroup, LatLngBounds} from "leaflet";
+import L, {LayerGroup, LatLngBounds} from "leaflet";
 import "leaflet.markercluster";
 import EntityConfig from "../../configs/EntityConfig";
 import Entity from "../../models/Entity";
@@ -34,6 +34,12 @@ export default class EntitiesRenderService {
   markerClusterGroup;
   /** @type {boolean} */
   clusterMarkers;
+  /** @type {boolean} */
+  isFollowPaused = false;
+  /** @type {number|null} */
+  _followPauseTimer = null;
+  /** @type {boolean} */
+  _isAutoFitting = false;
 
   constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true) {
     this.map = map;
@@ -59,26 +65,145 @@ export default class EntitiesRenderService {
       Logger.debug("[EntitiesRenderService] Marker cluster group created and added to map");
     }
 
-    this.entities = this.entityConfigs.map((configEntity) => {
-      // Attempt to setup entity. Skip on fail, so one bad entity does not affect others.
-      try {
-        const entity = new Entity(configEntity, this.hass, this.map, this.historyService, this.dateRangeManager, this.linkedEntityService, this.isDarkMode);
-        entity.setup(this.markerClusterGroup);
-        return entity;
-      } catch (e){
-        Logger.error("Entity: " + configEntity.id + " skipped due to missing data", e);
-        HaMapUtilities.renderWarningOnMap(this.map, "Entity: " + configEntity.id + " could not be loaded. See console for details.");
-        return null;
-      }
-    })
-    // Remove skipped entities.
-    .filter(v => v);
+    this.entities = this.entityConfigs
+      .map((configEntity) => this._createEntity(configEntity))
+      .filter((entity) => entity);
 
+    if (!this.focusFollowConfig.isNone && this.focusFollowConfig.hasPause) {
+      this._setupFollowPauseListeners();
+    }
   }
 
-  async render() {
+  _createEntity(configEntity) {
+    try {
+      const entity = new Entity(
+        configEntity,
+        this.hass,
+        this.map,
+        this.historyService,
+        this.dateRangeManager,
+        this.linkedEntityService,
+        this.isDarkMode
+      );
+
+      entity.setup(this.markerClusterGroup);
+
+      return entity;
+    } catch (e) {
+      Logger.error(
+        "Entity: " + configEntity.id + " skipped due to missing data",
+        e
+      );
+
+      HaMapUtilities.renderWarningOnMap(
+        this.map,
+        "Entity: " + configEntity.id + " could not be loaded. See console for details."
+      );
+
+      return null;
+    }
+  }
+
+  reconfigure(entityConfigs, hass, changedEntityIds = new Set()) {
+    this.hass = hass;
+
+    const existingEntities = new Map(
+      this.entities.map((entity) => [entity.id, entity])
+    );
+
+    const nextEntities = [];
+
+    entityConfigs.forEach((configEntity) => {
+      const existingEntity = existingEntities.get(configEntity.id);
+
+      if (existingEntity && !changedEntityIds.has(configEntity.id)) {
+        existingEntity.hass = hass;
+        nextEntities.push(existingEntity);
+        existingEntities.delete(configEntity.id);
+        return;
+      }
+
+      if (existingEntity) {
+        existingEntity.cleanup(this.markerClusterGroup);
+        existingEntities.delete(configEntity.id);
+      }
+
+      const newEntity = this._createEntity(configEntity);
+
+      if (newEntity) {
+        nextEntities.push(newEntity);
+      }
+    });
+
+    existingEntities.forEach((entity) => {
+      entity.cleanup(this.markerClusterGroup);
+    });
+
+    this.entityConfigs = entityConfigs;
+    this.entities = nextEntities;
+  }
+
+  _setupFollowPauseListeners() {
+    this._pauseFollow = () => {
+      if (this._isAutoFitting) { return; }
+      this.isFollowPaused = true;
+      if (this._followPauseTimer) {
+        clearTimeout(this._followPauseTimer);
+        this._followPauseTimer = null;
+      }
+    };
+
+    this._scheduleResume = () => {
+      if (this._isAutoFitting) { return; }
+      if (this._followPauseTimer) {
+        clearTimeout(this._followPauseTimer);
+      }
+      this._followPauseTimer = setTimeout(() => {
+        this.isFollowPaused = false;
+        this._followPauseTimer = null;
+        this.updateInitialView();
+      }, this.focusFollowConfig.pauseMilliseconds);
+    };
+
+    this.map.on('mousedown', this._pauseFollow);
+    this.map.on('dragstart', this._pauseFollow);
+    this.map.on('zoomstart', this._pauseFollow);
+    this.map.on('mouseup', this._scheduleResume);
+    this.map.on('dragend', this._scheduleResume);
+    this.map.on('zoomend', this._scheduleResume);
+  }
+
+  cleanup() {
+    if (this._followPauseTimer) {
+      clearTimeout(this._followPauseTimer);
+      this._followPauseTimer = null;
+    }
+    if (this._pauseFollow) {
+      this.map.off('mousedown', this._pauseFollow);
+      this.map.off('dragstart', this._pauseFollow);
+      this.map.off('zoomstart', this._pauseFollow);
+    }
+    if (this._scheduleResume) {
+      this.map.off('mouseup', this._scheduleResume);
+      this.map.off('dragend', this._scheduleResume);
+      this.map.off('zoomend', this._scheduleResume);
+    }
+  }
+
+  async render(hass = this.hass) {
+    this.hass = hass;
     this.entities.forEach((ent) => {
-      ent.update(this.markerClusterGroup);
+      // Entity keeps the hass object from setup(); Lovelace replaces hass on
+      // every state change, so without this the marker reads a stale snapshot
+      // and never moves (#217).
+      try {
+        if (this.hass) {
+          ent.hass = this.hass;
+        }
+        ent.update(this.markerClusterGroup);
+      } catch (e) {
+        Logger.error("Entity: " + ent.id + " failed to update", e);
+      }
     });
     this.updateInitialView();
   }
@@ -118,11 +243,34 @@ export default class EntitiesRenderService {
     }
   }
 
+  _getFitPoints() {
+    const points = [];
+    this.entities
+      .filter((e) => e.config.focusOnFit)
+      .forEach((e) => {
+        if (e.latLng) {
+          points.push(e.latLng);
+        }
+        if (this.focusFollowConfig.includeHistory) {
+          const entries = e.historyManager?.history?.entries;
+          if (entries) {
+            entries.forEach((entry) => {
+              points.push([entry.latitude, entry.longitude]);
+            });
+          }
+        }
+      });
+    return points;
+  }
+
   updateInitialView() {
     if(this.focusFollowConfig.isNone) {
       return;
     }
-    const points = this.entities.filter(e => e.config.focusOnFit).map((e) => e.latLng);
+    if(this.isFollowPaused) {
+      return;
+    }
+    const points = this._getFitPoints();
     if(points.length === 0) {
       return;
     }
@@ -133,17 +281,25 @@ export default class EntitiesRenderService {
         return;
       }
     }
+    this._isAutoFitting = true;
+    this.map.once('moveend', () => {
+      this._isAutoFitting = false;
+    });
     this.map.fitBounds(bounds);
     Logger.debug("[EntitiesRenderService.updateInitialView]: Updating bounds to: " + points.join(","));
   }
 
   setInitialView() {
-    const points = this.entities.filter(e => e.config.focusOnFit).map((e) => e.latLng);
+    const points = this._getFitPoints();
     if(points.length === 0) {
       return;
     }
     // If not, get bounds of all markers rendered
-    const bounds = (new LatLngBounds(points)).pad(0.1);    
+    const bounds = (new LatLngBounds(points)).pad(0.1);
+    this._isAutoFitting = true;
+    this.map.once('moveend', () => {
+      this._isAutoFitting = false;
+    });
     this.map.fitBounds(bounds);
     Logger.debug("[EntitiesRenderService.setInitialView]: Setting initial view to: " + points.join(","));
   }

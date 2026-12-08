@@ -190,13 +190,35 @@ describe('Entity class', () => {
       expect(entity.latLng.lng).toBe(1);
     });
   
-    it('throws an error if no coordinates can be found', () => {
+    it('returns null if no coordinates can be found, instead of throwing', () => {
       entityConfig.fallbackX = null;
       entityConfig.fallbackY = null;
       hass.states['test-entity'].attributes = {};
 
       const entity = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
-      expect(() => entity.latLng).toThrow("Entity: test-entity has no latitude & longitude and no fallback configured");
+      expect(entity.latLng).toBeNull();
+    });
+
+    it('keeps the last drawn position when the entity becomes unknown', () => {
+      entityConfig.fallbackX = null;
+      entityConfig.fallbackY = null;
+      hass.states['test-entity'].attributes = { latitude: 30, longitude: 40 };
+      const entity = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      entity._lastSetLatLng = entity.latLng;
+
+      hass.states['test-entity'].attributes = {};
+      expect(entity.latLng.lat).toBe(30);
+      expect(entity.latLng.lng).toBe(40);
+    });
+
+    it('tolerates a missing linked device_tracker', () => {
+      entityConfig.fallbackX = null;
+      entityConfig.fallbackY = null;
+      hass.states['test-entity'].attributes = {
+        device_trackers: ['device_tracker.gone']
+      };
+      const entity = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      expect(entity.latLng).toBeNull();
     });    
 
     it('returns the current latLng if set', () => {
@@ -211,7 +233,32 @@ describe('Entity class', () => {
       entityConfig.fixedX = 30;
       entityConfig.fixedY = 40;
       expect(entity.latLng).toEqual({ lat: 30, lng: 40 });
-    });    
+    });
+
+    it('follows live hass state after hass is replaced', () => {
+      entityConfig.fixedX = null;
+      entityConfig.fixedY = null;
+      const entity = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+
+      expect(entity.latLng.lat).toBe(40.7128);
+      expect(entity.latLng.lng).toBe(-74.0060);
+
+      entity.hass = {
+        ...hass,
+        states: {
+          'test-entity': {
+            attributes: {
+              friendly_name: 'Test Entity',
+              latitude: 51.5074,
+              longitude: -0.1278
+            }
+          }
+        }
+      };
+
+      expect(entity.latLng.lat).toBe(51.5074);
+      expect(entity.latLng.lng).toBe(-0.1278);
+    });
   })
 
   describe('react', () => {
@@ -229,4 +276,103 @@ describe('Entity class', () => {
     });
   });
 
+});
+
+describe('Entity place pill (display: pill)', () => {
+  const map = { addTo: jest.fn() };
+  const noop = jest.fn();
+  const zones = {
+    'zone.home': { state: 'zoning', attributes: { friendly_name: 'Home', icon: 'mdi:home' } },
+    'zone.extended_family': { state: 'zoning', attributes: { friendly_name: 'Extended Family', icon: 'mdi:account-group' } },
+  };
+
+  const makeEntity = (display, state) => {
+    const hass = {
+      states: {
+        ...zones,
+        'device_tracker.mom_location': { state, attributes: { friendly_name: 'Mom Location', latitude: 1, longitude: 2 } },
+      },
+      formatEntityState: jest.fn(s => (s ? s.state : '')),
+      hassUrl: jest.fn(u => u),
+    };
+    const config = {
+      id: 'device_tracker.mom_location', display, attribute: '', prefix: '', suffix: '',
+      label: null, size: 48, color: 'red', zIndexOffset: 0, tapAction: {}, css: '',
+      circleConfig: {}, geoJsonConfig: {}, pillCalloutMinZoom: 15,
+    };
+    return new Entity(config, hass, map, noop, noop, noop, false);
+  };
+
+  it('placeIcon returns the zone icon when in a named zone', () => {
+    expect(makeEntity('pill', 'Extended Family').placeIcon).toBe('mdi:account-group');
+  });
+  it('placeIcon resolves the Home zone from state "home"', () => {
+    expect(makeEntity('pill', 'home').placeIcon).toBe('mdi:home');
+  });
+  it('placeIcon is null when the entity is not in a zone', () => {
+    expect(makeEntity('pill', 'not_home').placeIcon).toBeNull();
+  });
+  it('placeIcon is null when display is not pill, even inside a zone', () => {
+    expect(makeEntity('marker', 'Extended Family').placeIcon).toBeNull();
+  });
+  it('placeName returns the zone friendly name', () => {
+    expect(makeEntity('pill', 'Extended Family').placeName).toBe('Extended Family');
+  });
+  it('tooltip reads "<person> is at <place>" and strips a tracker suffix', () => {
+    expect(makeEntity('pill', 'Extended Family').tooltip).toBe('Mom is at Extended Family');
+  });
+  it('tooltip falls back to the friendly name when not in a zone', () => {
+    expect(makeEntity('pill', 'not_home').tooltip).toBe('Mom Location');
+  });
+  it('tooltip is the friendly name when display is not pill', () => {
+    expect(makeEntity('marker', 'Extended Family').tooltip).toBe('Mom Location');
+  });
+
+  it('waits for map.whenReady before attaching zoomend for pill markers (#231)', () => {
+    let zoom = undefined;
+    let readyCallback;
+    const pillMap = {
+      getZoom: jest.fn(() => zoom),
+      whenReady: jest.fn((cb) => { readyCallback = cb; }),
+      on: jest.fn(),
+      off: jest.fn(),
+      addLayer: jest.fn(),
+      removeLayer: jest.fn(),
+    };
+    const entity = makeEntity('pill', 'home');
+    entity.map = pillMap;
+    entity.createMapMarker = jest.fn(() => ({
+      addTo: jest.fn(),
+      remove: jest.fn(),
+    }));
+
+    entity.setup(null);
+
+    expect(pillMap.on).not.toHaveBeenCalled();
+    expect(pillMap.whenReady).toHaveBeenCalledTimes(1);
+
+    // Simulate Leaflet completing initial load at zoom 16 (>= pillCalloutMinZoom 15)
+    zoom = 16;
+    readyCallback();
+
+    expect(entity.createMapMarker).toHaveBeenCalledTimes(2);
+    expect(pillMap.on).toHaveBeenCalledWith('zoomend', entity._onZoomEnd);
+
+    entity.cleanup();
+    expect(pillMap.off).toHaveBeenCalledWith('zoomend', expect.any(Function));
+  });
+
+  it('forwards updated hass to the live marker element on Entity.update() for badges (#196)', async () => {
+    const entity = makeEntity('marker', 'home');
+    entity.marker = { setLatLng: jest.fn() };
+    entity._markerEl = { hass: entity.hass };
+    entity._lastSetLatLng = new L.LatLng(1, 2);
+    entity.map = { distance: jest.fn(() => 0) };
+    const nextHass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.battery': { state: '80' } } };
+    entity.hass = nextHass;
+
+    await entity.update();
+
+    expect(entity._markerEl.hass).toBe(nextHass);
+  });
 });

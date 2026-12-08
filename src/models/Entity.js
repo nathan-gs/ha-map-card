@@ -97,7 +97,7 @@ export default class Entity {
 
   /** @returns {{[key: string]: object}} */
   get attributes() {
-    return this.currentTimelineEntry?.state.a ?? this.hass.states[this.id].attributes;
+    return this.currentTimelineEntry?.state.a ?? this.hass.states[this.id]?.attributes ?? {};
   }
 
   /** 
@@ -133,22 +133,28 @@ export default class Entity {
     let subTrackerIds = this.attributes.device_trackers ?? []
     for (let t = 0; t < subTrackerIds.length; t++) {
       const entity = this.hass.states[subTrackerIds[t]];
-      if (entity.attributes.latitude && entity.attributes.longitude) {
+      if (entity?.attributes?.latitude && entity.attributes.longitude) {
         return new LatLng(entity.attributes.latitude, entity.attributes.longitude);
       }
     }
 
-    Logger.warn("Entity: " + this.id + " has no latitude & longitude");
+    if (this._lastSetLatLng) {
+      return this._lastSetLatLng;
+    }
+
     if (this.config.fallbackX && this.config.fallbackY) {
       return new LatLng(this.config.fallbackX, this.config.fallbackY);
     }
-    Logger.error("Entity: " + this.id + " has no fallback latitude & longitude");
-    throw Error("Entity: " + this.id + " has no latitude & longitude and no fallback configured")
+
+    Logger.warn("Entity: " + this.id + " has no latitude & longitude; skipping marker");
+    return null;
   }
 
   setup(clusterGroup = null) {
-    // Only add marker if GeoJSON is not configured to hide it
-    if (!this.config.geoJsonConfig.hideMarker) {
+    // Only add marker if GeoJSON is not configured to hide it and we have a
+    // position. Missing/unknown coords used to throw here and abort the rest
+    // of the card (#91, #173).
+    if (!this.config.geoJsonConfig?.hideMarker && this.latLng) {
       this.marker = this.createMapMarker();
 
       // Bind distance tooltip if configured
@@ -171,10 +177,52 @@ export default class Entity {
       }
       // Initialize last set position to prevent immediate update
       this._lastSetLatLng = this.latLng;
+      // Track the current place so update() can recreate the pill on zone change
+      this._currentPlaceIcon = this.placeIcon;
+      this._clusterGroup = clusterGroup;
+      // For `display: pill`, the offset callout + leader only show at/above
+      // pillCalloutMinZoom; recreate the marker when zoom crosses that boundary
+      // so it isn't obtrusive when zoomed out region-wide.
+      if (this.display == "pill") {
+        this._calloutActive = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
+        this._onZoomEnd = () => {
+          if (!this.marker) return;
+          const active = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
+          if (active !== this._calloutActive) {
+            this._calloutActive = active;
+            this._recreateMarker();
+          }
+        };
+        // Wait until Leaflet finishes its initial load before attaching zoomend:
+        // _resetView fires zoomend before load, and removing an unmounted marker
+        // mid-_resetView aborts load and leaves tiles and markers blank (#231).
+        this.map.whenReady(() => {
+          if (!this.marker) return;
+          this._onZoomEnd();
+          this.map.on("zoomend", this._onZoomEnd);
+        });
+      }
     }
     this.historyManager.setup();
     this.circle.setup();
     this.geoJson.setup();
+  }
+
+  /**
+   * Remove and rebuild the marker in place (preserving cluster membership).
+   * @private
+   */
+  _recreateMarker() {
+    const cg = this._clusterGroup;
+    this.marker.remove();
+    this.marker = this.createMapMarker();
+    if (cg) {
+      cg.addLayer(this.marker);
+    } else {
+      this.marker.addTo(this.map);
+    }
+    this._currentTitle = this.title;
+    this._currentPlaceIcon = this.placeIcon;
   }
 
   /** @param {TimelineEntry} entry */
@@ -216,11 +264,59 @@ export default class Entity {
 
   /** @returns {string} */
   get tooltip() {
+    // placeName only resolves in pill mode and when inside a zone.
+    const placeName = this.placeName;
+    if (placeName) {
+      // "<person> is at <place>" - strip a trailing tracker-ish suffix so
+      // "Mom Location" reads as "Mom is at Extended Family".
+      const who = (this.friendlyName ?? "").replace(/\s+(location|tracker|device|phone|gps)$/i, "");
+      return `${who} is at ${placeName}`;
+    }
     return this.friendlyName ?? "";
   }
 
   get icon() {
     return this.config.icon ?? this.attributes.icon;
+  }
+
+  /**
+   * The HA zone state object the entity is currently inside (a "named place"),
+   * or null when it isn't in one. Drives the place-pill marker. Matches the
+   * entity's RAW state against each zone's friendly_name (case-insensitive);
+   * the home zone reports state "home".
+   * @returns {object|null}
+   */
+  get zoneState() {
+    const raw = this.hass.states[this.id]?.state;
+    if (!raw || ["not_home", "away", "unknown", "unavailable"].includes(raw.toLowerCase())) {
+      return null;
+    }
+    const target = raw.toLowerCase();
+    for (const eid in this.hass.states) {
+      if (!eid.startsWith("zone.")) continue;
+      const fn = (this.hass.states[eid].attributes?.friendly_name ?? "").toLowerCase();
+      if (fn && fn === target) {
+        return this.hass.states[eid];
+      }
+    }
+    if (target === "home" && this.hass.states["zone.home"]) {
+      return this.hass.states["zone.home"];
+    }
+    return null;
+  }
+
+  /** @returns {string|null} mdi icon of the current named place (pill mode only). */
+  get placeIcon() {
+    if (this.display != "pill") return null;
+    const z = this.zoneState;
+    return z ? (z.attributes?.icon ?? "mdi:map-marker") : null;
+  }
+
+  /** @returns {string|null} friendly_name of the current named place (pill mode only). */
+  get placeName() {
+    if (this.display != "pill") return null;
+    const z = this.zoneState;
+    return z ? (z.attributes?.friendly_name ?? null) : null;
   }
 
   /**
@@ -265,38 +361,63 @@ export default class Entity {
   }
 
   async update(clusterGroup = null) {
+    // Entity recovered a position after being unknown/unavailable.
+    if (!this.marker && !this.config.geoJsonConfig?.hideMarker && this.latLng) {
+      this.marker = this.createMapMarker();
+      if (clusterGroup) {
+        clusterGroup.addLayer(this.marker);
+      } else {
+        this.marker.addTo(this.map);
+      }
+      this._lastSetLatLng = this.latLng;
+      this._currentPlaceIcon = this.placeIcon;
+    }
+
     // Only update marker if it exists (not hidden by GeoJSON config)
     if (this.marker) {
-      if(this.display == "state" || this.display == "attribute") {
-        if(this.title != this._currentTitle) {
-          Logger.debug("[Entity] updating marker for " + this.id + " from " + this._currentTitle + " to " + this.title);
-          // When recreating marker, we need to track if it was in a cluster
-          const wasInCluster = clusterGroup && clusterGroup.hasLayer(this.marker);
-          this.marker.remove();
-          this.marker = this.createMapMarker();
-          if (wasInCluster) {
-            clusterGroup.addLayer(this.marker);
-          } else if (clusterGroup) {
-            clusterGroup.addLayer(this.marker);
-          } else {
-            this.marker.addTo(this.map);
-          }
-          this._currentTitle = this.title;
+      // Recreate the marker when the display title changes (state/attribute
+      // modes) OR when the entity enters/leaves a named place (place-pill).
+      const titleChanged = (this.display == "state" || this.display == "attribute") && this.title != this._currentTitle;
+      const placeIconChanged = this.placeIcon != this._currentPlaceIcon;
+      if (titleChanged || placeIconChanged) {
+        Logger.debug("[Entity] recreating marker for " + this.id + " (title/place change)");
+        // When recreating marker, we need to track if it was in a cluster
+        const wasInCluster = clusterGroup && clusterGroup.hasLayer(this.marker);
+        this.marker.remove();
+        this.marker = this.createMapMarker();
+        if (wasInCluster) {
+          clusterGroup.addLayer(this.marker);
+        } else if (clusterGroup) {
+          clusterGroup.addLayer(this.marker);
+        } else {
+          this.marker.addTo(this.map);
         }
+        this._currentTitle = this.title;
+        this._currentPlaceIcon = this.placeIcon;
       }
 
-      // Update position only if it has changed significantly (configurable threshold in meters)
-      const newLatLng = this.latLng;
-      const threshold = this.config.positionUpdateThreshold;
-      if (!this._lastSetLatLng || this.map.distance(this._lastSetLatLng, newLatLng) > threshold) {
-        this.marker.setLatLng(newLatLng);
-        this._lastSetLatLng = newLatLng;
+      if (this._markerEl) {
+        this._markerEl.hass = this.hass;
       }
+
+      this.updateMarkerPosition();
     }
 
     this.historyManager.update();
     this.circle.update();
     this.geoJson.update();
+  }
+
+  updateMarkerPosition() {
+    if (!this.marker) return;
+    const newLatLng = this.latLng;
+    if (!newLatLng) return;
+    const threshold = this.config.positionUpdateThreshold;
+    // Update position only if it has changed significantly (configurable threshold in meters)
+    if (!this._lastSetLatLng || this.map.distance(this._lastSetLatLng, newLatLng) > threshold) {
+      this.marker.setLatLng(newLatLng);
+      this._lastSetLatLng = newLatLng;
+    }
   }
 
   /**
@@ -316,31 +437,96 @@ export default class Entity {
     }
 
     const extraCssClasses = this.darkMode ? "dark" : "";
+    // Pill mode (opt-in via display: pill): zone icon + initials when the entity
+    // is in a named place; falls back to the normal initials marker otherwise.
+    // placeIcon already returns null unless display === "pill".
+    const placeIcon = this.placeIcon;
+    if (this.display == "pill") {
+      icon = null;
+    }
+    // Pill-callout geometry (must match MapCardEntityMarker's pill render): the
+    // pill sits up-left of the point with a short leader line down-right to a
+    // dot on the exact location, so it doesn't cover what's underneath. The
+    // callout only engages at/above pillCalloutMinZoom; zoomed out, the pill
+    // centers on the point with no leader (so it isn't obtrusive region-wide).
+    const s = this.config.size;
+    const pillW = 2 * s + 14;
+    const pillH = s + 8;
+    const off = Math.round(s * 0.7);
+    const boxW = pillW + off;
+    const boxH = pillH + off;
+    const callout = placeIcon != null && this.map.getZoom() >= this.config.pillCalloutMinZoom;
 
     const entityMarker = document.createElement("map-card-entity-marker");
     entityMarker.hass = this.hass;
     entityMarker.entityId = this.id;
     entityMarker.title = this.title;
+    entityMarker.label = this.config.label ?? "";
     entityMarker.prefix = this.config.prefix;
-    entityMarker.suffix = this.config.suffix; 
+    entityMarker.suffix = this.config.suffix;
     entityMarker.tooltip = this.tooltip;
     entityMarker.icon = icon ?? "";
     entityMarker.picture = picture ?? "";
+    entityMarker.placeIcon = placeIcon ?? "";
+    entityMarker.callout = String(callout);
     entityMarker.color = this.config.color;
-    entityMarker.style = this.config.css;
+    if (this.config.css) {
+      entityMarker.setAttribute("style", this.config.css);
+    }
     entityMarker.size = this.config.size;
     entityMarker.extraCssClasses = extraCssClasses;
     entityMarker.tapAction = this.config.tapAction;
     entityMarker.badge = this.config.badge;
+    this._markerEl = entityMarker;
 
-    return new Marker(this.latLng, {
+    const marker = new Marker(this.latLng, {
       icon: new DivIcon({
         html: entityMarker,
-        iconSize: [this.config.size, this.config.size],
+        iconSize: placeIcon ? (callout ? [boxW, boxH] : [pillW, pillH]) : [s, s],
+        iconAnchor: placeIcon ? (callout ? [boxW - 2, boxH - 2] : [pillW / 2, pillH / 2]) : [s / 2, s / 2],
         className: ''
       }),
-      title: this.id,
       zIndexOffset: this.config.zIndexOffset
     });
+    // Instant hover label: a Leaflet tooltip opens on mouseover with no delay,
+    // unlike the native `title` attribute (which the browser holds ~1s). The
+    // distance feature (setup) rebinds a permanent tooltip when configured.
+    if (!this.config.distanceEntity) {
+      marker.bindTooltip(this.tooltip, {
+        direction: "top",
+        offset: [0, -this.config.size / 2 - 4]
+      });
+    }
+    return marker;
+  }
+
+  cleanup(clusterGroup = null) {
+    this.historyManager.cleanup();
+
+    if (this._onZoomEnd) {
+      this.map?.off?.("zoomend", this._onZoomEnd);
+      this._onZoomEnd = null;
+    }
+
+    if (this.marker) {
+      if (clusterGroup && clusterGroup.hasLayer(this.marker)) {
+        clusterGroup.removeLayer(this.marker);
+      } else {
+        this.marker.remove();
+      }
+
+      this.marker = null;
+    }
+    this._markerEl = null;
+
+    if (this.circle?.circle) {
+      this.circle.circle.remove();
+      this.circle.circle = null;
+    }
+
+    if (this.geoJson?.geoJsonLayer) {
+      this.geoJson.geoJsonLayer.remove();
+      this.geoJson.geoJsonLayer = null;
+    }
   }
 }

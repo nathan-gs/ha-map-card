@@ -1,4 +1,5 @@
 import MapConfig from "./MapConfig.js";
+import L from "leaflet";
 import { describe, expect, it } from "@jest/globals";
 
 describe("MapConfig", () => {
@@ -13,9 +14,122 @@ describe("MapConfig", () => {
       expect(mapConfig.mapOptions.dragging).toBe(true);
     });
 
-    it("complains when neither a [X, Y], an entity or a focus entity is given", () => {      
+    it("allows disabling the default tile layer", () => {
+      const mapConfig = new MapConfig({
+        x: 0.1,
+        y: 0.1,
+        tile_layer_url: "",
+      });
+
+      expect(mapConfig.tileLayer).toBeNull();
+    });
+
+    it("normalizes simple CRS", () => {
+      const mapConfig = new MapConfig({
+        x: 0.1,
+        y: 0.1,
+        map_options: { crs: "simple", minZoom: -4 },
+      });
+
+      expect(mapConfig.mapOptions.crs).toBe(L.CRS.Simple);
+      expect(mapConfig.mapOptions.minZoom).toBe(-4);
+    });
+
+    it("complains when neither a [X, Y], an entity or a focus entity is given", () => {
       expect(() =>  new MapConfig({})).toThrowError("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
     });
-    
+
+  });
+});
+
+// auto-entities sends one entry per matching include rule, so an entity
+// matching three rules arrived three times and drew three markers at one point.
+describe("MapConfig.firstPerEntity", () => {
+  it("keeps the first entry per entity and drops the rest", () => {
+    const out = MapConfig.firstPerEntity([
+      { entity: "device_tracker.t", color: "#299FD5", size: 30 },
+      { entity: "device_tracker.s" },
+      { entity: "device_tracker.t", size: 30 },
+      { entity: "device_tracker.t", color: "red" },
+    ]);
+    expect(out).toEqual([
+      { entity: "device_tracker.t", color: "#299FD5", size: 30 },
+      { entity: "device_tracker.s" },
+    ]);
+  });
+
+  it("treats a bare string and an object for the same entity as one", () => {
+    expect(MapConfig.firstPerEntity(["device_tracker.t", { entity: "device_tracker.t", color: "red" }]))
+      .toEqual(["device_tracker.t"]);
+    expect(MapConfig.firstPerEntity([new String("device_tracker.t"), "device_tracker.t"])).toHaveLength(1);
+  });
+
+  it("keeps order and leaves a list without duplicates alone", () => {
+    const list = [{ entity: "b" }, { entity: "a" }, "c"];
+    expect(MapConfig.firstPerEntity(list)).toEqual(list);
+    expect(MapConfig.firstPerEntity([])).toEqual([]);
+  });
+
+  it("passes entries with no entity id through, however many", () => {
+    const odd = [{ color: "red" }, { color: "red" }, { entity: "" }, { entity: "" }, null];
+    expect(MapConfig.firstPerEntity(odd)).toEqual(odd);
+  });
+
+  it("is what the constructor uses", () => {
+    const cfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      entities: [{ entity: "device_tracker.t", color: "#299FD5" }, { entity: "device_tracker.t" }, "device_tracker.s"],
+    });
+    expect(cfg.entities.map((e) => e.id)).toEqual(["device_tracker.t", "device_tracker.s"]);
+    expect(cfg.entities[0].color).toBe("#299FD5");
+  });
+
+  it("does not change the input array", () => {
+    const list = [{ entity: "a" }, { entity: "a" }];
+    MapConfig.firstPerEntity(list);
+    expect(list).toHaveLength(2);
+  });
+});
+
+describe("MapConfig tile layer zoom defaults (#155)", () => {
+  it("defaults OSM tileLayer to maxZoom 20 and maxNativeZoom 19", () => {
+    const cfg = new MapConfig({ x: 0.1, y: 0.1 });
+    expect(cfg.tileLayer.options.maxZoom).toBe(20);
+    expect(cfg.tileLayer.options.maxNativeZoom).toBe(19);
+  });
+
+  it("propagates map_options.maxZoom to tileLayer and tile_layers", () => {
+    const cfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      map_options: { maxZoom: 25 },
+      tile_layers: [{ url: "https://example.com/{z}/{x}/{y}.png" }],
+    });
+    expect(cfg.tileLayer.options.maxZoom).toBe(25);
+    expect(cfg.tileLayer.options.maxNativeZoom).toBe(19);
+    expect(cfg.tileLayers[0].options.maxZoom).toBe(25);
+  });
+
+  it("respects explicit tile_layer_options and does not force maxNativeZoom on custom URLs", () => {
+    const cfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      tile_layer_url: "https://custom.tiles/{z}/{x}/{y}.png",
+      tile_layer_options: { maxZoom: 22 },
+      tile_layers: [{ url: "https://example.com/{z}/{x}/{y}.png", options: { maxZoom: 17 } }],
+    });
+    expect(cfg.tileLayer.options.maxZoom).toBe(22);
+    expect(cfg.tileLayer.options.maxNativeZoom).toBeUndefined();
+    expect(cfg.tileLayers[0].options.maxZoom).toBe(17);
+  });
+});
+
+describe("MapConfig card_size: auto (#72)", () => {
+  it("detects auto size and defaults to numeric size otherwise", () => {
+    const autoCfg = new MapConfig({ x: 0.1, y: 0.1, card_size: "auto" });
+    expect(autoCfg.isAutoSize).toBe(true);
+    expect(autoCfg.mapHeight).toBe(0);
+
+    const numCfg = new MapConfig({ x: 0.1, y: 0.1 });
+    expect(numCfg.isAutoSize).toBe(false);
+    expect(numCfg.mapHeight).toBe(270);
   });
 });

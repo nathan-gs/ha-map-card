@@ -182,6 +182,17 @@ describe('GeoJson', () => {
       expect(L.geoJSON).toHaveBeenCalledTimes(initialCallCount + 1);
     });
 
+    it('should not rebuild the layer when the attribute value is unchanged', () => {
+      mockEntity.attributes = { zone_data: '{"type": "Point", "coordinates": [0, 0]}' };
+      const geoJson = new GeoJson(new GeoJsonConfig('zone_data', '#ff0000'), mockEntity);
+
+      geoJson.setup();
+      geoJson.update();
+
+      expect(L.geoJSON).toHaveBeenCalledTimes(1);
+      expect(mockMap.removeLayer).not.toHaveBeenCalled();
+    });
+
     it('should not render when config is disabled', () => {
       const config = new GeoJsonConfig(false, '#ff0000');
       const geoJson = new GeoJson(config, mockEntity);
@@ -189,6 +200,30 @@ describe('GeoJson', () => {
       geoJson.update();
 
       expect(L.geoJSON).not.toHaveBeenCalled();
+    });
+
+    it('reads GeoJSON from live hass state even when history attributes have no geometry', () => {
+      const geoJsonData = {
+        type: 'Polygon',
+        coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]]
+      };
+
+      mockEntity.attributes = { latitude: 1, longitude: 2 };
+      mockEntity.id = 'zone.home';
+      mockEntity.hass = {
+        states: {
+          'zone.home': {
+            attributes: { zone_data: geoJsonData }
+          }
+        }
+      };
+
+      const config = new GeoJsonConfig('zone_data', '#ff0000');
+      const geoJson = new GeoJson(config, mockEntity);
+
+      geoJson.setup();
+
+      expect(L.geoJSON).toHaveBeenCalledWith(geoJsonData, expect.any(Object));
     });
   });
 

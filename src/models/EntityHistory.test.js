@@ -36,6 +36,29 @@ describe('EntityHistory', () => {
       expect(entityHistory.entries[0]).toBe(mockEntry);
       expect(entityHistory.needRerender).toBe(true);
     });
+
+    it('should keep entries in timestamp order when sources arrive one after another', () => {
+      // history/stream returns each source as its own block: the device_tracker's
+      // whole day, then the person's whole day (#158).
+      const at = (h) => new Date(2026, 9, 30, h);
+      const tracker = [at(0), at(12), at(23)].map((t) => new TimelineEntry(t, "person.a", "device_tracker.a", { a: {latitude: 1, longitude: 1} }));
+      const person = [at(1), at(13), at(22)].map((t) => new TimelineEntry(t, "person.a", "person.a", { a: {latitude: 1, longitude: 1} }));
+
+      [...tracker, ...person].forEach((e) => entityHistory.react(e));
+
+      expect(entityHistory.entries.map((e) => e.timestamp.getHours())).toEqual([0, 1, 12, 13, 22, 23]);
+    });
+
+    it('should keep arrival order for entries with the same timestamp', () => {
+      const t = new Date(2026, 9, 30, 12);
+      const first = new TimelineEntry(t, "person.a", "device_tracker.a", { a: {latitude: 1, longitude: 1} });
+      const second = new TimelineEntry(t, "person.a", "person.a", { a: {latitude: 1, longitude: 1} });
+
+      entityHistory.react(first);
+      entityHistory.react(second);
+
+      expect(entityHistory.entries).toEqual([first, second]);
+    });
   });
 
   describe('update', () => {
@@ -119,7 +142,8 @@ describe('EntityHistory', () => {
       expect(spyPolyline).toHaveBeenCalledWith([ [51.5, -0.1], [51.6, -0.2] ], expect.objectContaining({
         color: 'red',
         opacity: 0.5,
-        interactive: false
+        interactive: false,
+        lineCap: 'butt',
       }));
 
       spyPolyline.mockRestore();
@@ -143,7 +167,8 @@ describe('EntityHistory', () => {
       expect(spyPolyline).toHaveBeenCalledWith([ [51.5, -0.1], [51.6, -0.2] ], expect.objectContaining({
         color: 'red',
         opacity: 1,
-        interactive: false
+        interactive: false,
+        lineCap: 'butt',
       }));
 
       spyPolyline.mockRestore();
@@ -154,6 +179,58 @@ describe('EntityHistory', () => {
       entityHistory.react(mockEntry);
       entityHistory.update();
       expect(entityHistory.needRerender).toBe(false);
+    });
+
+    const entryAt = (i) => new TimelineEntry(new Date(), "original-entity", "entity", { a: {latitude: 51 + i / 1000, longitude: i / 1000} });
+
+    it('should update existing layers in place on new entries', () => {
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0, true, true);
+      history.react(entryAt(0));
+      history.react(entryAt(1));
+      expect(history.update()).toHaveLength(2);
+
+      history.react(entryAt(2));
+      const created = history.update();
+
+      expect(created).toHaveLength(1);
+      expect(created[0]).toBe(history.dots[1]);
+      expect(history.lines).toHaveLength(1);
+      expect(history.lines[0].getLatLngs()).toHaveLength(3);
+    });
+
+    it('should draw a long trail as a bounded number of lines with gradual opacity', () => {
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0.5, false, true);
+      for (let i = 0; i < 1000; i++) {
+        history.react(entryAt(i));
+      }
+
+      const lines = history.update();
+
+      expect(lines).toHaveLength(20);
+      expect(lines[0].options.opacity).toBe(0.5);
+      expect(lines[19].options.opacity).toBe(1);
+      expect(lines.reduce((n, line) => n + line.getLatLngs().length - 1, 0)).toBe(999);
+      lines.slice(1).forEach((line, i) => {
+        expect(line.getLatLngs()[0]).toEqual(lines[i].getLatLngs().at(-1));
+      });
+    });
+
+    it('should keep dots at their own coordinates when out-of-order entries are inserted', () => {
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0.5, true, true);
+      const t1 = new TimelineEntry(new Date(2026, 9, 30, 10), 'person.a', 'device_tracker.a', { a: { latitude: 10, longitude: 20 } });
+      const t3 = new TimelineEntry(new Date(2026, 9, 30, 12), 'person.a', 'device_tracker.a', { a: { latitude: 30, longitude: 40 } });
+      const t2 = new TimelineEntry(new Date(2026, 9, 30, 11), 'person.a', 'person.a', { a: { latitude: 20, longitude: 30 } });
+
+      history.react(t1);
+      history.react(t3);
+      history.update();
+
+      history.react(t2);
+      const created = history.update();
+
+      expect(created).toHaveLength(2); // new dot for t2 + second opacity step polyline
+      expect(history.dots[0].getLatLng()).toEqual(L.latLng(10, 20));
+      expect(history.dots[1].getLatLng()).toEqual(L.latLng(20, 30));
     });
   });
 });

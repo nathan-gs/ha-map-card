@@ -76,7 +76,7 @@ export default class MapCard extends LitElement {
     this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers);
     this.initialViewRenderService = new InitialViewRenderService(this.map, this._config, this.hass, this.entitiesRenderService);
 
-    this.pluginsRenderService = new PluginsRenderService(this.map, this._config.plugins);
+    this.pluginsRenderService = new PluginsRenderService(this.map, this.hass, this._config.plugins);
     this.geoJsonRenderService = new GeoJsonRenderService(this.map, this.hass, this._config.geojson);
 
     try {
@@ -87,7 +87,6 @@ export default class MapCard extends LitElement {
       this.initialViewRenderService.setup();
 
       this.setupNeeded = false;
-      this.render();
       this.hasError = false;
     } catch (e) {
       this.hasError = true;
@@ -99,19 +98,29 @@ export default class MapCard extends LitElement {
   }
 
   firstUpdated() {
-    this.setup();
+    if (this.hass && this.isConnected) {
+      this.setup();
+    }
   };
 
   render() {
 
-    if (this.map) {
-      if (this.setupNeeded) {
-        this.setup();
-      }
-      this.pluginsRenderService.render();
+    // Never build a map on a card that is not in the page. Home Assistant can
+    // still call setConfig on a card it has just replaced (a websocket
+    // reconnect does this); building then gives a map whose one-shot initial
+    // view is skipped, which stays blank if the card is attached again and is
+    // otherwise never removed - a window listener keeps it alive.
+    // connectedCallback requests an update while a setup is pending, so the
+    // build simply happens on attach.
+    if (this.setupNeeded && this.hass && this.isConnected && this.shadowRoot?.querySelector('#map')) {
+      this.setup();
+    }
+
+    if (this.map && !HaMapUtilities.isZooming(this.map)) {
+      this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
-      this.entitiesRenderService.render();
+      this.entitiesRenderService.render(this.hass);
       this.initialViewRenderService.render();
 
       if (!this.hasError && this.hadError) {
@@ -127,11 +136,11 @@ export default class MapCard extends LitElement {
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
             <ha-card header="${this._config.title}">
-              <div id="mapContainer" style="min-height: ${this._config.mapHeight}px">
-                <div id="map" style="min-height: ${this._config.mapHeight}px">
+              <div id="mapContainer" style="${this._config.isAutoSize ? 'aspect-ratio: 1 / 1;' : `min-height: ${this._config.mapHeight}px`}" @touchstart=${this._stopTouchStart}>
+                <div id="map">
                   <ha-icon-button
                     label='Reset focus'
-                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: 75px; left: 3px; z-index: 1;'
+                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 75 : 11}px; left: 3px; z-index: 1;'
                     @click=${this._fitMap}
                     tabindex="0"
                   >
@@ -140,7 +149,7 @@ export default class MapCard extends LitElement {
                   ${this._config.clusterMarkers ? html`
                     <ha-icon-button
                       label='Toggle grouping'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: 115px; left: 3px; z-index: 1;'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 115 : 51}px; left: 3px; z-index: 1;'
                       @click=${this._toggleClustering}
                       tabindex="0"
                     >
@@ -153,12 +162,26 @@ export default class MapCard extends LitElement {
         `;
   }
 
+  // Leaflet shows its zoom control unless map_options.zoomControl turns it off.
+  // The card's buttons sit below it, or move up into its place.
+  _hasZoomControl() {
+    return this._config.mapOptions?.zoomControl ?? true;
+  }
+
   _fitMap() {
     this.initialViewRenderService.setup();
   }
 
   _toggleClustering() {
     this.entitiesRenderService.toggleClustering();
+  }
+
+  // Stop touchstart from bubbling out of the map container to HA's
+  // swipe-to-change-view gesture recognizer (#212). Leaflet attaches its own
+  // touchstart handler on #map (child) and touchmove/touchend on document, so
+  // stopping only touchstart on #mapContainer preserves panning and pinch-zoom.
+  _stopTouchStart(ev) {
+    ev.stopPropagation();
   }
 
   _setupResizeObserver() {
@@ -170,7 +193,6 @@ export default class MapCard extends LitElement {
       for (let entry of entries) {
         if (entry.target === this.map?.getContainer()) {
           this.map?.invalidateSize();
-          this.initialViewRenderService?.setup();
         }
       }
     });
@@ -189,37 +211,113 @@ export default class MapCard extends LitElement {
 
     const mapEl = this.shadowRoot.querySelector('#map');
     let map = L.map(mapEl, this._config.mapOptions);
+    // Catch up on updates held back while zooming (see render)
+    map.on("zoomend", () => this.requestUpdate());
 
     // Add dark class if darkmode
     this._isDarkMode() ? mapEl.classList.add('dark') : mapEl.classList.add('light');
 
-    let tileUrl = this.urlResolver.resolveUrl(this._config.tileLayer.url);
-    let layer = new TileLayer(tileUrl, this._config.tileLayer.options);
-    map.addLayer(layer);
-    this.urlResolver.registerLayer(layer, this._config.tileLayer.url);
+    if (this._config.tileLayer) {
+      let tileUrl = this.urlResolver.resolveUrl(this._config.tileLayer.url);
+      let layer = new TileLayer(tileUrl, this._config.tileLayer.options);
+      map.addLayer(layer);
+      this.urlResolver.registerLayer(layer, this._config.tileLayer.url);
+    }
     return map;
   }
 
 
 
   setConfig(config) {
+    const previousConfig = this.config;
+    const newMapConfig = new MapConfig(config);
+
+    const entitiesOnlyChanged =
+      previousConfig &&
+      !this.setupNeeded &&
+      this.map &&
+      this.entitiesRenderService &&
+      this._sameConfigExceptEntities(previousConfig, config);
+
     this.config = config;
-    this._config = new MapConfig(config);
+    this._config = newMapConfig;
+
+    if (entitiesOnlyChanged) {
+      const changedEntityIds = this._getChangedEntityIds(
+        previousConfig.entities ?? [],
+        config.entities ?? []
+      );
+
+      this.entitiesRenderService.reconfigure(
+        newMapConfig.entities,
+        this.hass,
+        changedEntityIds
+      );
+
+      this.setupNeeded = false;
+      return;
+    }
+
     this.setupNeeded = true;
+  }
+
+  _sameConfigExceptEntities(oldConfig, newConfig) {
+    const oldMapConfig = { ...oldConfig };
+    const newMapConfig = { ...newConfig };
+    delete oldMapConfig.entities;
+    delete newMapConfig.entities;
+
+    return this._serializeConfig(oldMapConfig) === this._serializeConfig(newMapConfig);
+  }
+
+  _getChangedEntityIds(oldEntities, newEntities) {
+    const oldById = new Map(
+      oldEntities.map((entity) => [this._getEntityId(entity), entity])
+    );
+
+    const newById = new Map(
+      newEntities.map((entity) => [this._getEntityId(entity), entity])
+    );
+
+    const allIds = new Set([
+      ...oldById.keys(),
+      ...newById.keys()
+    ]);
+
+    return new Set(
+      [...allIds].filter((id) => {
+        return this._serializeConfig(oldById.get(id)) !== this._serializeConfig(newById.get(id));
+      })
+    );
+  }
+
+  _serializeConfig(config) {
+    // Sort object keys recursively; array order still matters in card configuration.
+    return JSON.stringify(config, (key, value) => {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        return Object.fromEntries(
+          Object.keys(value).sort().map((key) => [key, value[key]])
+        );
+      }
+      return value;
+    });
+  }
+
+  _getEntityId(entity) {
+    return typeof entity === "string" ? entity : entity.entity;
   }
 
   // The height of your card. Home Assistant uses this to automatically
   // distribute all cards over the available columns.
   getCardSize() {
-    return this._config.cardSize;
+    return this._config.isAutoSize ? 5 : this._config.cardSize;
   }
 
   connectedCallback() {
     super.connectedCallback();
     Logger.debug("[MapCard.connectedCallback] called");
-    // Reinitialize the map when the card gets reloaded but it's still in view
-    if (this.shadowRoot.querySelector('#map')) {
-      this.setup();
+    if (this.setupNeeded) {
+      this.requestUpdate();
     }
   }
 
@@ -231,6 +329,7 @@ export default class MapCard extends LitElement {
     this.linkedEntityService?.disconnect();
     this.pluginsRenderService?.cleanup();
     this.geoJsonRenderService?.cleanup();
+    this.entitiesRenderService?.cleanup();
     this.map.remove();
     this.map = undefined;
   }
@@ -252,24 +351,41 @@ export default class MapCard extends LitElement {
   }
 
   static getStubConfig(hass) {
-    // Find a power entity for default
-    const sampleEntities = Object.keys(hass.states).filter(
-      (entityId) => {
-        const entity = hass.states[entityId];
-        return (entity.state && entity.attributes && entity.attributes.latitude && entity.attributes.longitude);
-      }
-    );
+    // Keep the card picker preview lightweight (#249): avoid history_start
+    // subscriptions and cap to at most 2 entities (preferring zone.home).
+    const hasCoords = (entityId) => {
+      const entity = hass?.states?.[entityId];
+      return Boolean(
+        entity?.state &&
+        entity?.attributes?.latitude != null &&
+        entity?.attributes?.longitude != null
+      );
+    };
 
-    // Sample config
+    const allWithCoords = Object.keys(hass?.states ?? {}).filter(hasCoords);
+    const sampleEntities = [];
+    if (allWithCoords.includes('zone.home')) {
+      sampleEntities.push('zone.home');
+    }
+    for (const entityId of allWithCoords) {
+      if (sampleEntities.length >= 2) break;
+      if (!sampleEntities.includes(entityId)) {
+        sampleEntities.push(entityId);
+      }
+    }
+
     return {
       type: 'custom:map-card',
-      history_start: '24 hours ago',
       entities: sampleEntities
     };
   }
 
   static get styles() {
     return css`
+      :host {
+        display: block;
+        height: 100%;
+      }
       ha-card {
         height: 100%;
         display: flex;
@@ -278,13 +394,20 @@ export default class MapCard extends LitElement {
         overflow: hidden;
       }
       #mapContainer {
+        position: relative;
+        flex: 1 1 auto;
         border-radius: var(--ha-card-border-radius, 12px);
         overflow: hidden;
         z-index: 0;
-        height: 100%;
         width: 100%;
       }
+      /* Absolute positioning decouples Leaflet's container from flex sizing,
+         preventing a WebKit/Safari layout feedback loop that grows #map to
+         millions of pixels and triggers a tile-request storm (#218). */
       #map {
+        position: absolute;
+        inset: 0;
+        width: 100%;
         height: 100%;
       }
       .leaflet-pane {

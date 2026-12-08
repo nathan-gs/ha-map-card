@@ -1,3 +1,4 @@
+import L from 'leaflet';
 import EntityConfig from "./EntityConfig.js";
 import PluginConfig from "./PluginConfig.js";
 import TileLayerConfig from "./TileLayerConfig.js";
@@ -53,12 +54,12 @@ export default class MapConfig {
   constructor(inputConfig) {
     this.title = inputConfig.title;
     this.focusEntity = inputConfig.focus_entity;
-    this.focusFollow = new FocusFollowConfig(inputConfig.focus_follow);
+    this.focusFollow = new FocusFollowConfig(inputConfig.focus_follow, inputConfig.focus_follow_pause, inputConfig.focus_include_history);
     this.x = inputConfig.x;
     this.y = inputConfig.y;
     this.zoom = this._setConfigWithDefault(inputConfig.zoom, 12);
     this.cardSize = this._setConfigWithDefault(inputConfig.card_size, 5);
-    this.mapOptions = this._setConfigWithDefault(inputConfig.map_options, {});
+    this.mapOptions = this._normalizeMapOptions(this._setConfigWithDefault(inputConfig.map_options, {}));
 
     // Get theme mode.
     this.themeMode = ['dark', 'light', 'auto'].includes(inputConfig.theme_mode) ? inputConfig.theme_mode : 'auto';
@@ -66,7 +67,7 @@ export default class MapConfig {
     // Enable marker clustering (default: false)
     this.clusterMarkers = this._setConfigWithDefault(inputConfig.cluster_markers, false);
 
-    // Enable debug messaging. 
+    // Enable debug messaging.
     // Card is quite chatty with this enabled.
     if (inputConfig.debug){
       Logger.enableDebug();
@@ -74,7 +75,7 @@ export default class MapConfig {
 
     // Default historyStart/historyEnd can be set at the top level.
     // Entities can override these dates on an individual basis.
-    // 
+    //
     // If historyDateSelection is true, this replaces top level date functionality (and any entities that don't provide their own dates will also use this)
     this.historyDateSelection = inputConfig.history_date_selection ? true : false;
     if (this.historyDateSelection) {
@@ -86,7 +87,7 @@ export default class MapConfig {
         this.historyEnd = inputConfig.history_end ?? "now";
     }
 
-    this.entities = (inputConfig["entities"] ? inputConfig.entities : []).map((ent) => {
+    this.entities = MapConfig.firstPerEntity(inputConfig["entities"] ? inputConfig.entities : []).map((ent) => {
       // Pass historyStart/ historyEnd defaults down to entity
       return new EntityConfig(ent, {
           historyStart: this.historyStart,
@@ -109,10 +110,17 @@ export default class MapConfig {
       return new GeoJsonLayerConfig(gj);
     });
 
+    // Leaflet's TileLayer defaults maxZoom to 18, which hides tiles whenever the
+    // map zooms past 18 (#155). Default tile layers to at least 20 (matching HA's
+    // built-in map) or higher when zoom / map_options.maxZoom asks for it, and
+    // set maxNativeZoom: 19 on default OSM so overzooming upscales instead of 404ing.
+    const effectiveMaxZoom = Math.max(this.mapOptions.maxZoom ?? 0, this.zoom ?? 0, 20);
+
     // Allow as none array
     let tile_layers = this._setConfigWithDefault(inputConfig.tile_layers, []);
     this.tileLayers = (this._setConfigWithDefault(Array.isArray(tile_layers) ? tile_layers : [tile_layers], [])).map((tile) => {
-      return new TileLayerConfig(tile.url, tile.options, tile.history);
+      const options = { maxZoom: effectiveMaxZoom, ...(tile.options ?? {}) };
+      return new TileLayerConfig(tile.url, options, tile.history);
     });
 
     // Allow as none array
@@ -121,12 +129,21 @@ export default class MapConfig {
       return new PluginConfig(plugin.hacs, plugin.url, plugin.name, plugin.options);
     });
 
-    this.tileLayer = new TileLayerConfig(
-      this._setConfigWithDefault(inputConfig.tile_layer_url, "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
-      this._setConfigWithDefault(inputConfig.tile_layer_options, {}),
-      null, // Default layer doesn't pass history by default.
-      this._setConfigWithDefault(inputConfig.tile_layer_attribution, '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>')
-    );
+    const isDefaultOsm = inputConfig.tile_layer_url == null;
+    const tileLayerUrl = this._setConfigWithDefault(inputConfig.tile_layer_url, "https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    const rawTileLayerOptions = this._setConfigWithDefault(inputConfig.tile_layer_options, {});
+    const tileLayerDefaults = {
+      maxZoom: effectiveMaxZoom,
+      ...(isDefaultOsm ? { maxNativeZoom: 19 } : {}),
+    };
+    this.tileLayer = tileLayerUrl
+      ? new TileLayerConfig(
+          tileLayerUrl,
+          { ...tileLayerDefaults, ...rawTileLayerOptions },
+          null, // Default layer doesn't pass history by default.
+          this._setConfigWithDefault(inputConfig.tile_layer_attribution, '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>')
+        )
+      : null;
     if(!(Number.isFinite(this.x) && Number.isFinite(this.y)) && this.focusEntity == null && this.entities.length == 0) {
       throw new Error("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
     }
@@ -144,23 +161,67 @@ export default class MapConfig {
     }
   }
 
+  _normalizeMapOptions(mapOptions) {
+    if (mapOptions?.crs === 'simple') {
+      return {
+        ...mapOptions,
+        crs: L.CRS.Simple,
+      };
+    }
+
+    return mapOptions;
+  }
+
   /** @returns {boolean} if there is a title */
   get hasTitle() {
     return this.title != null;
   }
 
+  /** @returns {boolean} if card_size is set to 'auto' (square aspect ratio) */
+  get isAutoSize() {
+    return this.cardSize === 'auto';
+  }
+
   /** @returns {number} the map height */
   get mapHeight() {
+    if (this.isAutoSize) {
+      return 0;
+    }
     if (this.hasTitle) {
       return (this.cardSize * 50) + 20 - 76 - 2;
     } else {
       return (this.cardSize * 50) + 20;
     }
   }
-  
+
   /** @returns {[EntityConfig]} */
   get entitiesWithShowPath() {
     return this.entities.filter((ent) => ent.showPath);
+  }
+
+  /**
+   * One entry per entity: the FIRST entry for an entity id wins, later ones
+   * are dropped.
+   *
+   * An entity listed more than once would otherwise become one marker per
+   * entry, all at the same point: a permanent cluster, with each entry's
+   * options (a colour, say) drawn on its own copy. auto-entities makes this
+   * easy to hit, because it does not deduplicate by default: an entity
+   * matching several include rules arrives once per rule. Rule order is how a
+   * dashboard says which options apply, so the first entry is kept. Entries
+   * without an entity id are passed through untouched.
+   * @param {Array} entries entity entries as written
+   * @returns {Array}
+   */
+  static firstPerEntity(entries) {
+    const seen = new Set();
+    return entries.filter((ent) => {
+      const id = (typeof ent === "string" || ent instanceof String) ? String(ent) : ent?.entity;
+      if (typeof id !== "string" || id === "") return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
   }
 
 }
