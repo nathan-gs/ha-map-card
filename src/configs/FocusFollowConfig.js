@@ -19,12 +19,20 @@ export default class FocusFollowConfig {
    */
   includeHistory = false;
 
-  constructor(config, pauseSeconds, includeHistory = false) {
-    this.selection = ['refocus', 'contains', 'none' ].includes(config) ? config : "none";
+  /**
+   * Optional max distance (meters) from focus center for entities included in fit bounds (#140).
+   * @type {number}
+   */
+  radiusMeters = 0;
+
+  constructor(config, pauseSeconds, includeHistory = false, radiusMeters = 0) {
+    this.selection = ['refocus', 'contains', 'zoom', 'none'].includes(config) ? config : "none";
     const parsedPauseSeconds = Number(pauseSeconds);
     this.pauseSeconds = (!isNaN(parsedPauseSeconds) && parsedPauseSeconds > 0) ? parsedPauseSeconds : 0;
     this.includeHistory = Boolean(includeHistory);
-    Logger.debug(`[FocusFollowConfig]: Setting up focus follow config with selection ${this.selection}, pauseSeconds ${this.pauseSeconds}, includeHistory ${this.includeHistory}`);
+    const parsedRadius = Number(radiusMeters);
+    this.radiusMeters = (!isNaN(parsedRadius) && parsedRadius > 0) ? parsedRadius : 0;
+    Logger.debug(`[FocusFollowConfig]: Setting up focus follow config with selection ${this.selection}, pauseSeconds ${this.pauseSeconds}, includeHistory ${this.includeHistory}, radiusMeters ${this.radiusMeters}`);
   }
 
   get isRefocus() {
@@ -37,6 +45,14 @@ export default class FocusFollowConfig {
 
   get isContains() {
     return this.selection == "contains";
+  }
+
+  get isZoomOnly() {
+    return this.selection == "zoom";
+  }
+
+  get hasRadius() {
+    return this.radiusMeters > 0;
   }
 
   get hasPause() {

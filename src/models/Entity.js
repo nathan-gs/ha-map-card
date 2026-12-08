@@ -280,6 +280,24 @@ export default class Entity {
   }
 
   /**
+   * Marker rotation in degrees from `heading_attribute` + `heading_offset` (#209),
+   * or null when no heading attribute is configured or its value is non-numeric.
+   * @returns {number|null}
+   */
+  get rotation() {
+    if (!this.config.headingAttribute) {
+      return null;
+    }
+    const liveAttrs = this.hass?.states?.[this.id]?.attributes;
+    const raw = liveAttrs?.[this.config.headingAttribute] ?? this.attributes?.[this.config.headingAttribute];
+    if (raw === undefined || raw === null || raw === "") {
+      return null;
+    }
+    const deg = Number(raw);
+    return Number.isFinite(deg) ? deg + (this.config.headingOffset ?? 0) : null;
+  }
+
+  /**
    * The HA zone state object the entity is currently inside (a "named place"),
    * or null when it isn't in one. Drives the place-pill marker. Matches the
    * entity's RAW state against each zone's friendly_name (case-insensitive);
@@ -398,6 +416,7 @@ export default class Entity {
 
       if (this._markerEl) {
         this._markerEl.hass = this.hass;
+        this._markerEl.rotation = this.rotation;
       }
 
       this.updateMarkerPosition();
@@ -477,6 +496,7 @@ export default class Entity {
     entityMarker.extraCssClasses = extraCssClasses;
     entityMarker.tapAction = this.config.tapAction;
     entityMarker.badge = this.config.badge;
+    entityMarker.rotation = this.rotation;
     this._markerEl = entityMarker;
 
     const marker = new Marker(this.latLng, {

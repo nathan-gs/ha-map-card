@@ -2,8 +2,10 @@
  * Configuration for GeoJSON layers from Home Assistant entity attributes
  */
 export default class GeoJsonLayerConfig {
-  /** @type {string} Entity ID containing GeoJSON data */
+  /** @type {string|null} Entity ID containing GeoJSON data */
   entity;
+  /** @type {string|null} External or /local/ URL serving GeoJSON data (#117) */
+  url;
   /** @type {string|null} Attribute path to GeoJSON data (supports dot notation and array access) */
   attribute;
   /** @type {string} Line/border color */
@@ -21,11 +23,12 @@ export default class GeoJsonLayerConfig {
    * @param {object} config - Configuration object
    */
   constructor(config) {
-    if (!config.entity) {
-      throw new Error("GeoJSON layer requires an 'entity' property");
+    if (!config.entity && !config.url) {
+      throw new Error("GeoJSON layer requires an 'entity' or 'url' property");
     }
 
-    this.entity = config.entity;
+    this.entity = config.entity || null;
+    this.url = config.url || null;
     this.attribute = config.attribute || null;
     this.color = config.color || '#3388ff';
     this.width = config.width || 3;

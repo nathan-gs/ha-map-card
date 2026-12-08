@@ -65,4 +65,16 @@ describe("MapCardEntityMarker pill rendering (#229)", () => {
     expect(rendered).toContain("AL");
     expect(rendered).not.toContain("pill-picture");
   });
+
+  it("applies CSS rotation transform to the marker when rotation is set (#209)", () => {
+    const marker = new MapCardEntityMarker();
+    marker.icon = "mdi:robot-mower";
+    marker.color = "green";
+    marker.size = 48;
+    marker.rotation = 135;
+
+    const rendered = marker.render();
+
+    expect(rendered).toContain("transform:rotate(135deg)");
+  });
 });
