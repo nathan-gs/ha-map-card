@@ -61,6 +61,7 @@ y: 3.652
 | `focus_radius`        | 0                                     | Optional max distance in meters from `focus_entity` / `[x, y]`; entities further away are excluded from fit bounds (`0` disables). |
 | `map_options`          | {}                                                                                                                           | The `options` for the default [Leaflet Map](https://leafletjs.com/reference.html#map) |
 | `cluster_markers`      | false                                                                                                                        | Enable marker clustering to group nearby entities together. Click the group icon button to toggle clustering on/off. |
+| `layer_control`        | false                                                                                                                        | Show a Leaflet layer control to toggle `tile_layers` and `wms` overlays on/off (also enabled automatically when any overlay specifies `name`). |
 | `debug` | false                                                                                                                        | Enable debug messages in console.
 | `plugins`            | []                                                                                                                           | An array of plugin definitions, see: [Plugin Options](#plugin-options), [Available plugins](#available-plugins) and [Developing plugins](#developing-plugins)     |
 
@@ -381,6 +382,8 @@ geojson:
 | name      | note                                                                                                                                                        |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `url`     | The url of the layer, see [URL Entity lookup](#url-entity-lookup).                                                                                          |
+| `name`    | Optional display label for the [Leaflet layer control](https://leafletjs.com/reference.html#control-layers) so the overlay can be toggled on/off. Setting `name` automatically shows the layer control. |
+| `visible` | Default `true`. Set to `false` to start the overlay hidden until toggled on via the layer control. |
 | `options` | The leaflet layer [WMS options](https://leafletjs.com/reference.html#tilelayer-wms) or [Tile Layer options](https://leafletjs.com/reference.html#tilelayer) |
 | `history` | The name of the layer option which controls the dat, if it supports a date or time option. Set history to the name of this property. The `history_start` value, state or date range picker will then set this property on the layer and update it as necessary. |
 

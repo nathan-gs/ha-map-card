@@ -5,15 +5,21 @@ export default class LayerConfig {
   url;
   /** @type {object} */
   options;
+  /** @type {string|null} */
+  name;
+  /** @type {boolean} */
+  visible;
 
   historyProperty;
   historySource;
   historyForceMidnight;
   historySourceSuffix;
 
-  constructor(url, options, historyConfig, attribution = null) {
+  constructor(url, options, historyConfig, attribution = null, name = null, visible = true) {
     this.url = url;
     this.options = {...{attribution: attribution, referrerPolicy: "origin-when-cross-origin"}, ...options};
+    this.name = name || null;
+    this.visible = visible !== false;
 
     // history: propName
     // history:
