@@ -29,14 +29,17 @@
     "@babel/preset-env": "^7.26.0",
     "@babel/preset-modules": "^0.1.6",
     "@eslint/js": "^9.4.0",
-    "@rollup/plugin-commonjs": "^25.0.8",
+    "@rollup/plugin-commonjs": "^29.1.0",
     "@rollup/plugin-node-resolve": "^15.2.3",
-    "babel-jest": "^29.7.0",
+    "babel-jest": "^30.5.2",
     "eslint": "^9.5.0",
     "eslint-plugin-jsdoc": "^48.2.12",
     "globals": "^15.3.0",
-    "jest": "^29.7.0",
-    "jest-environment-jsdom": "^30.3.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "rollup": "^4.60.1"
+  },
+  "overrides": {
+    "glob": "^14.0.6"
   }
 }
