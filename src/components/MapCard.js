@@ -136,7 +136,7 @@ export default class MapCard extends LitElement {
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
             <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
             <ha-card header="${this._config.title}">
-              <div id="mapContainer" style="min-height: ${this._config.mapHeight}px">
+              <div id="mapContainer" style="min-height: ${this._config.mapHeight}px" @touchstart=${this._stopTouchStart}>
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
@@ -174,6 +174,14 @@ export default class MapCard extends LitElement {
 
   _toggleClustering() {
     this.entitiesRenderService.toggleClustering();
+  }
+
+  // Stop touchstart from bubbling out of the map container to HA's
+  // swipe-to-change-view gesture recognizer (#212). Leaflet attaches its own
+  // touchstart handler on #map (child) and touchmove/touchend on document, so
+  // stopping only touchstart on #mapContainer preserves panning and pinch-zoom.
+  _stopTouchStart(ev) {
+    ev.stopPropagation();
   }
 
   _setupResizeObserver() {

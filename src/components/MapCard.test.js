@@ -336,4 +336,12 @@ describe('MapCard', () => {
       expect(styles).toMatch(/#map\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
     });
   });
+
+  describe('_stopTouchStart', () => {
+    it('stops touchstart propagation so mobile map pans do not switch dashboard tabs (#212)', () => {
+      const ev = { stopPropagation: jest.fn() };
+      card._stopTouchStart(ev);
+      expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    });
+  });
 });
