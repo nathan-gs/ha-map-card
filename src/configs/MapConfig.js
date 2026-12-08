@@ -110,10 +110,17 @@ export default class MapConfig {
       return new GeoJsonLayerConfig(gj);
     });
 
+    // Leaflet's TileLayer defaults maxZoom to 18, which hides tiles whenever the
+    // map zooms past 18 (#155). Default tile layers to at least 20 (matching HA's
+    // built-in map) or higher when zoom / map_options.maxZoom asks for it, and
+    // set maxNativeZoom: 19 on default OSM so overzooming upscales instead of 404ing.
+    const effectiveMaxZoom = Math.max(this.mapOptions.maxZoom ?? 0, this.zoom ?? 0, 20);
+
     // Allow as none array
     let tile_layers = this._setConfigWithDefault(inputConfig.tile_layers, []);
     this.tileLayers = (this._setConfigWithDefault(Array.isArray(tile_layers) ? tile_layers : [tile_layers], [])).map((tile) => {
-      return new TileLayerConfig(tile.url, tile.options, tile.history);
+      const options = { maxZoom: effectiveMaxZoom, ...(tile.options ?? {}) };
+      return new TileLayerConfig(tile.url, options, tile.history);
     });
 
     // Allow as none array
@@ -122,11 +129,17 @@ export default class MapConfig {
       return new PluginConfig(plugin.hacs, plugin.url, plugin.name, plugin.options);
     });
 
+    const isDefaultOsm = inputConfig.tile_layer_url == null;
     const tileLayerUrl = this._setConfigWithDefault(inputConfig.tile_layer_url, "https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    const rawTileLayerOptions = this._setConfigWithDefault(inputConfig.tile_layer_options, {});
+    const tileLayerDefaults = {
+      maxZoom: effectiveMaxZoom,
+      ...(isDefaultOsm ? { maxNativeZoom: 19 } : {}),
+    };
     this.tileLayer = tileLayerUrl
       ? new TileLayerConfig(
           tileLayerUrl,
-          this._setConfigWithDefault(inputConfig.tile_layer_options, {}),
+          { ...tileLayerDefaults, ...rawTileLayerOptions },
           null, // Default layer doesn't pass history by default.
           this._setConfigWithDefault(inputConfig.tile_layer_attribution, '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>')
         )

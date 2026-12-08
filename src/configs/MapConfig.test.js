@@ -90,3 +90,34 @@ describe("MapConfig.firstPerEntity", () => {
     expect(list).toHaveLength(2);
   });
 });
+
+describe("MapConfig tile layer zoom defaults (#155)", () => {
+  it("defaults OSM tileLayer to maxZoom 20 and maxNativeZoom 19", () => {
+    const cfg = new MapConfig({ x: 0.1, y: 0.1 });
+    expect(cfg.tileLayer.options.maxZoom).toBe(20);
+    expect(cfg.tileLayer.options.maxNativeZoom).toBe(19);
+  });
+
+  it("propagates map_options.maxZoom to tileLayer and tile_layers", () => {
+    const cfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      map_options: { maxZoom: 25 },
+      tile_layers: [{ url: "https://example.com/{z}/{x}/{y}.png" }],
+    });
+    expect(cfg.tileLayer.options.maxZoom).toBe(25);
+    expect(cfg.tileLayer.options.maxNativeZoom).toBe(19);
+    expect(cfg.tileLayers[0].options.maxZoom).toBe(25);
+  });
+
+  it("respects explicit tile_layer_options and does not force maxNativeZoom on custom URLs", () => {
+    const cfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      tile_layer_url: "https://custom.tiles/{z}/{x}/{y}.png",
+      tile_layer_options: { maxZoom: 22 },
+      tile_layers: [{ url: "https://example.com/{z}/{x}/{y}.png", options: { maxZoom: 17 } }],
+    });
+    expect(cfg.tileLayer.options.maxZoom).toBe(22);
+    expect(cfg.tileLayer.options.maxNativeZoom).toBeUndefined();
+    expect(cfg.tileLayers[0].options.maxZoom).toBe(17);
+  });
+});
