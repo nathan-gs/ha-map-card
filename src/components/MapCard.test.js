@@ -330,6 +330,11 @@ describe('MapCard', () => {
   });
 
   describe('styles', () => {
+    it('sets :host to display: block and height: 100% for panel/grid views (#182)', () => {
+      const styles = String(MapCard.styles);
+      expect(styles).toMatch(/:host\s*\{[^}]*display:\s*block;[^}]*height:\s*100%;/);
+    });
+
     it('positions #map absolutely inside a relatively positioned #mapContainer (#218)', () => {
       const styles = String(MapCard.styles);
       expect(styles).toMatch(/#mapContainer\s*\{[^}]*position:\s*relative;/);
