@@ -45,17 +45,20 @@ y: 3.652
 | `focus_entity`           |                                                                                                                              | Entity to focus on. Map will default to show all markers if this and X/Y are not set.        |
 | `title`                  |                                                                                                                              | If empty, don't show a title                 |
 | `zoom`                   | 12                                                                                                                           | The zoom level. Ignored unless focus_entity or X & Y coords are set.                               |
-| `card_size`              | 5                                                                                                                            | The Home Assistant card size                 |
+| `card_size`              | 5                                                                                                                            | The Home Assistant card size, or `auto` for a responsive `1:1` square card |
 | `entities`               | []                                                                                                                           | Array of entities, will be listed as markers |
 | `wms`                    | []                                                                                                                           | WMS Layers, an array of `WMS` see below      |
+| `geojson`                | []                                                                                                                           | Card-level GeoJSON layers (from an HA `entity` or external/local `url`). See [Card-level GeoJSON layers](#card-level-geojson-layers). |
 | `tile_layers`            | []                                                                                                                           | Tile Layers, an array of `Tile Layers` see below      |
 | `tile_layer_url`         | https://tile.openstreetmap.org/{z}/{x}/{y}.png or `https://tile.example.com/{{states('sensor.test') }}/{z}/{x}/{y}.png`      | Override the default map source, the url supports entity lookups. See [URL Entity lookup](#url-entity-lookup).            |
-| `tile_layer_attribution` | &amp;copy; &lt;a href&#x3D;&quot;http:&#x2F;&#x2F;www.openstreetmap.org&#x2F;copyright&quot;&gt;OpenStreetMap&lt;&#x2F;a&gt; | Set the correct map attribution              |
+| `tile_layer_attribution` | &amp;copy; &lt;a href&#x3D;&quot;http:&#x2F;&#x2F;www.openstreetmap.org&#x2F;copyright&quot;&gt;OpenStreetMap&lt;&#x2F;a&gt; | Set the correct map attribution (also supports `{{ states('...') }}` entity lookups) |
 | `tile_layer_options` | {}                                                                                                                               | The `options` for the default [TileLayer](https://leafletjs.com/reference.html#tilelayer) |
 | `history_date_selection` | false                                                                                                                        | Will link with a `energy-date-selection` on the page to provide an interactive  date range picker. |
 | `theme_mode`          | auto                                  | `auto`, `light` or`dark`                                                                      |
-| `focus_follow`        | none                                  | `none`, `refocus`, `contains`, reset the map focused entity's, on each update. Some people call this the `Autofit` feature.                                                              |
+| `focus_follow`        | none                                  | `none`, `refocus`, `contains`, or `zoom`. `zoom` keeps the map centered on `focus_entity` / `[x, y]` and adjusts only the zoom level to fit tracked entities. Some people call this the `Autofit` feature. |
 | `focus_follow_pause`  | 0                                     | Number of seconds to suspend `focus_follow` after the user pans (mouse down/drag) or zooms the map. `0` disables pausing (default, existing behavior).                                  |
+| `focus_include_history` | false                               | When `true`, `focus_follow` and the Reset Focus button include loaded history trace points in the fit bounds. |
+| `focus_radius`        | 0                                     | Optional max distance in meters from `focus_entity` / `[x, y]`; entities further away are excluded from fit bounds (`0` disables). |
 | `map_options`          | {}                                                                                                                           | The `options` for the default [Leaflet Map](https://leafletjs.com/reference.html#map) |
 | `cluster_markers`      | false                                                                                                                        | Enable marker clustering to group nearby entities together. Click the group icon button to toggle clustering on/off. |
 | `debug` | false                                                                                                                        | Enable debug messages in console.
@@ -99,7 +102,7 @@ Either the name of the `entity` or:
 | name                   | Default                               | note                                                                                          |
 |------------------------|---------------------------------------|-----------------------------------------------------------------------------------------------|
 | `entity`               |                                       | The entity id                                                                                 |
-| `display`              | `marker`                              | `icon`, `state`, `attribute`, `marker` or `pill`. <br/>`marker` will display the picture if available. <br/>`icon` will display the icon if available, otherwise a label composed of first letters of the entity's name. <br/>`pill` shows the entity's **current zone icon + its initials** together when it is inside a Home Assistant zone, and the normal initials marker otherwise. See [Place pill](#place-pill-display-pill). |
+| `display`              | `marker`                              | `icon`, `state`, `attribute`, `marker` or `pill`. <br/>`marker` will display the picture if available. <br/>`icon` will display the icon if available, otherwise a label composed of first letters of the entity's name. <br/>`pill` shows the entity's **current zone icon + its picture (or initials)** together when it is inside a Home Assistant zone, and the normal marker otherwise. See [Place pill](#place-pill-display-pill). |
 | `picture`              |                                       | Set a custom picture to use on the marker.                                                    |
 | `icon`                 |                                       | Set a custom icon to use if `display` is set to `icon`. e.g. `mdi:cake`                           |
 | `label`                |                                       | Set a custom text label to display on the marker (overrides auto-generated initials). On picture markers, `label` / `prefix` / `suffix` overlay the photo; auto-generated initials do not. |
@@ -126,6 +129,9 @@ Either the name of the `entity` or:
 | `use_base_entity_only` | false                                 | When set to `true`, the tracking will use only the base entity without including any associated device trackers. This is useful for scenarios where you want to track the base entity directly and ignore any associated trackers. |
 | `position_update_threshold` | 10                               | Distance threshold in meters. Marker position only updates if the entity has moved more than this distance. Prevents unnecessary map updates from GPS drift. Useful for clustered markers. |
 | `pill_callout_min_zoom` | 15                              | Only for `display: pill`. Map zoom at/above which the pill is drawn as an offset callout (up-left of the point, with a thin leader line to a dot on the exact location). Below this zoom the pill simply centres on the point with no leader, so it isn't obtrusive when the whole region is in view. |
+| `heading_attribute`    |                                       | Entity attribute (in degrees) used to rotate the marker icon/picture in real time (e.g. `direction`, `course`, `bearing`). |
+| `heading_offset`       | 0                                     | Optional offset in degrees added to `heading_attribute` (e.g. `180` if your icon points down instead of up). |
+| `ignore_if_unavailable` | false                                | When `true`, silently skip this entity if it is missing or unavailable instead of displaying a warning on the map. |
 | `circle`               |                                       | Display a circle around the marker. <br/>More details [Circle options](#circle-options) |
 | `geojson`              |                                       | Display GeoJSON data from an entity attribute. <br/>More details [GeoJSON options](#geojson-options) |
 
@@ -133,11 +139,11 @@ Either the name of the `entity` or:
 
 A `pill` marker answers "who is where" in a single glance. When a tracked entity
 is inside a Home Assistant zone, its marker is drawn as a small stadium ("pill")
-holding two circles: the **zone's icon** on the left and the entity's **initials**
-on the right — for example a church icon next to `ML`, or a home icon next to
-`MG`. When the entity is not in any zone it falls back to the normal initials
-marker. It is opt-in per entity and changes nothing for entities that don't set
-`display: pill`.
+holding two circles: the **zone's icon** on the left and the entity's **picture
+(if available) or initials** on the right — for example a church icon next to
+`ML`, or a home icon next to `MG`. When the entity is not in any zone it falls
+back to the normal marker. It is opt-in per entity and changes nothing for
+entities that don't set `display: pill`.
 
 #### Why
 
@@ -341,6 +347,35 @@ The GeoJSON data in the entity attribute can be either:
 - GeoJSON zones are **clickable** - clicking on any GeoJSON feature will show the entity's more-info dialog (or trigger the configured `tap_action`)
 - If the GeoJSON Feature or FeatureCollection includes properties, they will be displayed in tooltips when hovering over the features
 
+#### Card-level GeoJSON layers
+
+You can also add standalone GeoJSON layers at the card level using `geojson:` — either from a Home Assistant `entity` or directly from an external / `/local/` `url`:
+
+```yaml
+type: custom:map-card
+x: 51.23
+y: 3.652
+geojson:
+  - entity: sensor.nifc_perimeters
+    attribute: features
+    color: '#ff7800'
+    fill_opacity: 0.25
+  - url: /local/home_zones.geojson
+    color: '#3388ff'
+    fill_opacity: 0.2
+```
+
+| name           | Default   | note                                                                 |
+|----------------|-----------|----------------------------------------------------------------------|
+| `entity`       |           | HA entity ID containing GeoJSON data (required unless `url` is set)  |
+| `url`          |           | Local (`/local/...`) or external HTTP URL serving GeoJSON JSON       |
+| `attribute`    |           | Optional nested attribute/JSON path (e.g. `routes[0].geometry`)      |
+| `color`        | `#3388ff` | Line/border color                                                    |
+| `width`        | 3         | Line width                                                           |
+| `fill_color`   | `color`   | Fill color for polygons                                              |
+| `fill_opacity` | 0.2       | Fill opacity (`0`–`1`)                                               |
+| `opacity`      | 1.0       | Line opacity (`0`–`1`)                                               |
+
 ### WMS and tile_layers options
 
 | name      | note                                                                                                                                                        |
@@ -351,15 +386,16 @@ The GeoJSON data in the entity attribute can be either:
 
 #### Zooming & `tile_layer_options.maxZoom`
 
-By default the map-card will not zoom beyond [default property of the `maxZoom`](https://leafletjs.com/reference.html#tilelayer-maxzoom) of the tilelayer, the default is `18`, but it can be overriden as follows:
+By default, tile layers use `maxZoom: 20` (or higher if `zoom` or `map_options.maxZoom` is set higher), and the default OpenStreetMap tile layer sets `maxNativeZoom: 19` so zooming past 19 upscales zoom-19 tiles smoothly instead of returning blank/404 tiles. You can still override either option explicitly:
 
-```
+```yaml
 type: custom:map-card
+map_options:
+  maxZoom: 22
 tile_layer_options:
-  maxZoom: 20
+  maxZoom: 22
+  maxNativeZoom: 19
 ```
-
-Keep in mind that the tile layer source also has a maximum zoom level, which is `20` for most OSM maps.
 
 #### OSM & `tile_layer_options.referrerPolicy`
 
