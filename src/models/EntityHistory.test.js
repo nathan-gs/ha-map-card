@@ -232,5 +232,17 @@ describe('EntityHistory', () => {
       expect(history.dots[0].getLatLng()).toEqual(L.latLng(10, 20));
       expect(history.dots[1].getLatLng()).toEqual(L.latLng(20, 30));
     });
+
+    it('formats dot tooltips using the provided Home Assistant timeZone (#138)', () => {
+      const ts = new Date('2026-06-15T12:00:00Z');
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0, true, false, 'America/New_York');
+      history.react(new TimelineEntry(ts, 'entity-1', 'entity-1', { a: { latitude: 10, longitude: 20 } }));
+      history.react(new TimelineEntry(new Date('2026-06-15T13:00:00Z'), 'entity-1', 'entity-1', { a: { latitude: 11, longitude: 21 } }));
+
+      history.update();
+
+      const expected = `Test Entity ${ts.toLocaleString(undefined, { timeZone: 'America/New_York' })}`;
+      expect(history.dots[0].getTooltip().getContent()).toBe(expected);
+    });
   });
 });

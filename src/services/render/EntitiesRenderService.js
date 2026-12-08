@@ -90,6 +90,11 @@ export default class EntitiesRenderService {
 
       return entity;
     } catch (e) {
+      if (configEntity.ignoreIfUnavailable) {
+        Logger.debug("Entity: " + configEntity.id + " skipped (ignore_if_unavailable)");
+        return null;
+      }
+
       Logger.error(
         "Entity: " + configEntity.id + " skipped due to missing data",
         e
