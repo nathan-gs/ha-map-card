@@ -382,6 +382,10 @@ export default class MapCard extends LitElement {
 
   static get styles() {
     return css`
+      :host {
+        display: block;
+        height: 100%;
+      }
       ha-card {
         height: 100%;
         display: flex;
