@@ -28,4 +28,11 @@ describe("card picker registration", () => {
     load();
     expect(window.customCards.map((c) => c.type)).toEqual(["someone-elses-card", "map-card"]);
   });
+
+  it("restores any pre-existing window.L via L.noConflict (#161)", () => {
+    const haLeaflet = { markerClusterGroup: jest.fn() };
+    window.L = haLeaflet;
+    load();
+    expect(window.L).toBe(haLeaflet);
+  });
 });

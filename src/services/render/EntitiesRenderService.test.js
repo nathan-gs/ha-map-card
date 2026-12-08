@@ -529,6 +529,32 @@ describe("EntitiesRenderService", () => {
       handlers.zoomend();
       expect(entitiesRenderService._followPauseTimer).not.toBeNull();
     });
+
+    it("includes history trace points in fit bounds when focus_include_history is enabled (#135)", () => {
+      const map = { fitBounds: jest.fn(), once: jest.fn() };
+      const focusFollow = new FocusFollowConfig("refocus", 0, true);
+      const service = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, false);
+      service.entities = [{
+        latLng: new LatLng(10, 20),
+        config: { focusOnFit: true },
+        historyManager: {
+          history: {
+            entries: [
+              { latitude: 1, longitude: 2 },
+              { latitude: 30, longitude: 40 },
+            ],
+          },
+        },
+      }];
+
+      service.updateInitialView();
+
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+      const bounds = map.fitBounds.mock.calls[0][0];
+      expect(bounds.contains(latLng(1, 2))).toBe(true);
+      expect(bounds.contains(latLng(10, 20))).toBe(true);
+      expect(bounds.contains(latLng(30, 40))).toBe(true);
+    });
   });
 });
 

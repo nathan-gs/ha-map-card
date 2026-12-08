@@ -14,11 +14,17 @@ export default class FocusFollowConfig {
    */
   pauseSeconds = 0;
 
-  constructor(config, pauseSeconds) {
+  /**
+   * @type {boolean}
+   */
+  includeHistory = false;
+
+  constructor(config, pauseSeconds, includeHistory = false) {
     this.selection = ['refocus', 'contains', 'none' ].includes(config) ? config : "none";
     const parsedPauseSeconds = Number(pauseSeconds);
     this.pauseSeconds = (!isNaN(parsedPauseSeconds) && parsedPauseSeconds > 0) ? parsedPauseSeconds : 0;
-    Logger.debug(`[FocusFollowConfig]: Setting up focus follow config with selection ${this.selection}, pauseSeconds ${this.pauseSeconds}`);
+    this.includeHistory = Boolean(includeHistory);
+    Logger.debug(`[FocusFollowConfig]: Setting up focus follow config with selection ${this.selection}, pauseSeconds ${this.pauseSeconds}, includeHistory ${this.includeHistory}`);
   }
 
   get isRefocus() {

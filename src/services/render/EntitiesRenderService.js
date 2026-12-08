@@ -243,6 +243,26 @@ export default class EntitiesRenderService {
     }
   }
 
+  _getFitPoints() {
+    const points = [];
+    this.entities
+      .filter((e) => e.config.focusOnFit)
+      .forEach((e) => {
+        if (e.latLng) {
+          points.push(e.latLng);
+        }
+        if (this.focusFollowConfig.includeHistory) {
+          const entries = e.historyManager?.history?.entries;
+          if (entries) {
+            entries.forEach((entry) => {
+              points.push([entry.latitude, entry.longitude]);
+            });
+          }
+        }
+      });
+    return points;
+  }
+
   updateInitialView() {
     if(this.focusFollowConfig.isNone) {
       return;
@@ -250,7 +270,7 @@ export default class EntitiesRenderService {
     if(this.isFollowPaused) {
       return;
     }
-    const points = this.entities.filter(e => e.config.focusOnFit).map((e) => e.latLng);
+    const points = this._getFitPoints();
     if(points.length === 0) {
       return;
     }
@@ -270,7 +290,7 @@ export default class EntitiesRenderService {
   }
 
   setInitialView() {
-    const points = this.entities.filter(e => e.config.focusOnFit).map((e) => e.latLng);
+    const points = this._getFitPoints();
     if(points.length === 0) {
       return;
     }
