@@ -184,16 +184,23 @@ export default class Entity {
       // pillCalloutMinZoom; recreate the marker when zoom crosses that boundary
       // so it isn't obtrusive when zoomed out region-wide.
       if (this.display == "pill") {
-        this._calloutActive = this.map.getZoom() >= this.config.pillCalloutMinZoom;
+        this._calloutActive = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
         this._onZoomEnd = () => {
           if (!this.marker) return;
-          const active = this.map.getZoom() >= this.config.pillCalloutMinZoom;
+          const active = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
           if (active !== this._calloutActive) {
             this._calloutActive = active;
             this._recreateMarker();
           }
         };
-        this.map.on("zoomend", this._onZoomEnd);
+        // Wait until Leaflet finishes its initial load before attaching zoomend:
+        // _resetView fires zoomend before load, and removing an unmounted marker
+        // mid-_resetView aborts load and leaves tiles and markers blank (#231).
+        this.map.whenReady(() => {
+          if (!this.marker) return;
+          this._onZoomEnd();
+          this.map.on("zoomend", this._onZoomEnd);
+        });
       }
     }
     this.historyManager.setup();
@@ -487,6 +494,11 @@ export default class Entity {
 
   cleanup(clusterGroup = null) {
     this.historyManager.cleanup();
+
+    if (this._onZoomEnd) {
+      this.map?.off?.("zoomend", this._onZoomEnd);
+      this._onZoomEnd = null;
+    }
 
     if (this.marker) {
       if (clusterGroup && clusterGroup.hasLayer(this.marker)) {

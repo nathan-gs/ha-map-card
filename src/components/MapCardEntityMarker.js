@@ -49,9 +49,15 @@ export default class MapCardEntityMarker extends LitElement {
           <div class="pill-badge" style="border-color: ${this.color}; width: ${s}px; height: ${s}px;">
             <ha-icon icon="${this.placeIcon}" style="--icon-primary-color: ${this.color}; --mdc-icon-size: ${s - 14}px;"></ha-icon>
           </div>
-          <div class="pill-badge pill-initials" style="border-color: ${this.color}; color: ${this.color}; width: ${s}px; height: ${s}px; font-size: ${Math.round(s * 0.5)}px;">
-            ${this.title}
-          </div>
+          ${this.picture ? html`
+            <div class="pill-badge pill-picture" style="border-color: ${this.color}; width: ${s}px; height: ${s}px;">
+              <div class="entity-picture" style="background-image: url(${this.picture})"></div>
+            </div>
+          ` : html`
+            <div class="pill-badge pill-initials" style="border-color: ${this.color}; color: ${this.color}; width: ${s}px; height: ${s}px; font-size: ${Math.round(s * 0.5)}px;">
+              ${this.title}
+            </div>
+          `}
         </div>`;
       if (this.callout !== "true") {
         return html`
@@ -217,6 +223,9 @@ export default class MapCardEntityMarker extends LitElement {
         background-color: var(--card-background-color);
         color: var(--primary-text-color);
         flex: 0 0 auto;
+      }
+      .place-pill .pill-picture {
+        overflow: hidden;
       }
       .place-pill .pill-initials {
         font-weight: 700;
