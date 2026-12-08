@@ -119,6 +119,18 @@ describe("EntitiesRenderService", () => {
       expect(kept.hass).toBe(hass);
       expect(warning).toHaveBeenCalledWith(service.map, expect.stringContaining(changed.id));
     });
+
+    it('suppresses map warning when ignore_if_unavailable is true (#133)', () => {
+      Entity.prototype.setup.mockImplementationOnce(() => { throw new Error('Missing entity'); });
+      jest.spyOn(Logger, 'error').mockImplementation(() => {});
+      const warning = jest.spyOn(HaMapUtilities, 'renderWarningOnMap').mockImplementation(() => {});
+
+      const silentConfig = new EntityConfig({ entity: 'sensor.missing', ignore_if_unavailable: true }, {});
+      service.reconfigure([silentConfig], hass, new Set(['sensor.missing']));
+
+      expect(service.entities).toEqual([]);
+      expect(warning).not.toHaveBeenCalled();
+    });
   });
 
   describe("render", () => {

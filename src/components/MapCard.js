@@ -219,7 +219,11 @@ export default class MapCard extends LitElement {
 
     if (this._config.tileLayer) {
       let tileUrl = this.urlResolver.resolveUrl(this._config.tileLayer.url);
-      let layer = new TileLayer(tileUrl, this._config.tileLayer.options);
+      const tileOptions = { ...this._config.tileLayer.options };
+      if (typeof tileOptions.attribution === "string") {
+        tileOptions.attribution = this.urlResolver.resolveUrl(tileOptions.attribution);
+      }
+      let layer = new TileLayer(tileUrl, tileOptions);
       map.addLayer(layer);
       this.urlResolver.registerLayer(layer, this._config.tileLayer.url);
     }

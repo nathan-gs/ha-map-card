@@ -27,14 +27,17 @@ export default class EntityHistory {
   showDots = true;
   showLines = true;
   needRerender = false;
+  /** @type {string|undefined} */
+  timeZone;
 
-  constructor(entityId, entityTitle, color, gradualOpacity, showDots, showLines) {
+  constructor(entityId, entityTitle, color, gradualOpacity, showDots, showLines, timeZone = undefined) {
     this.entityId = entityId;
     this.entityTitle = entityTitle;
     this.color = color;
     this.gradualOpacity = gradualOpacity;
     this.showDots = showDots;
     this.showLines = showLines;
+    this.timeZone = timeZone;
   }
 
   /** @param {TimelineEntry} entry  */
@@ -77,6 +80,7 @@ export default class EntityHistory {
     const created = [];
 
     if (this.showDots) {
+      const dateOptions = this.timeZone ? { timeZone: this.timeZone } : undefined;
       for (let i = 0; i < segments; i++) {
         const entry = this.entries[i];
         const o = opacity(Math.floor(i * steps / segments));
@@ -90,7 +94,7 @@ export default class EntityHistory {
               fillOpacity: o,
               interactive: true,
             }
-          ).bindTooltip(`${this.entityTitle} ${entry.timestamp.toLocaleString()}`, {direction: 'top'});
+          ).bindTooltip(`${this.entityTitle} ${entry.timestamp.toLocaleString(undefined, dateOptions)}`, {direction: 'top'});
           this._dotsByEntry.set(entry, dot);
           created.push(dot);
         } else if (o !== undefined && dot.options.opacity !== o) {
