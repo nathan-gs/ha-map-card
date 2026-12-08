@@ -52,6 +52,9 @@ export default class Layer {
       new TileLayer(this.url, this.config.options);
 
     this.urlResolver.registerLayer(layer, this.config.url);
-    layer.addTo(this.map);
+    if (this.config.visible !== false) {
+      layer.addTo(this.map);
+    }
+    return layer;
   }
 }
