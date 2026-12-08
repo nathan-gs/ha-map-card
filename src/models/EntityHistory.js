@@ -22,6 +22,8 @@ export default class EntityHistory {
   lines = [];
   /** @type {[CircleMarker]} */
   dots = [];
+  /** @type {WeakMap<TimelineEntry, CircleMarker>} */
+  _dotsByEntry = new WeakMap();
   showDots = true;
   showLines = true;
   needRerender = false;
@@ -66,17 +68,21 @@ export default class EntityHistory {
 
     const segments = this.entries.length - 1;
     const steps = Math.min(this.gradualOpacity ? OPACITY_STEPS : 1, segments);
-    const opacity = (step) => steps > 1
-      ? 1 - this.gradualOpacity + this.gradualOpacity * step / (steps - 1)
-      : 1;
+    const opacity = (step) => !this.gradualOpacity
+      ? undefined
+      : steps > 1
+        ? 1 - this.gradualOpacity + this.gradualOpacity * step / (steps - 1)
+        : 1;
     const latlngs = this.entries.map((entry) => [entry.latitude, entry.longitude]);
     const created = [];
 
     if (this.showDots) {
       for (let i = 0; i < segments; i++) {
+        const entry = this.entries[i];
         const o = opacity(Math.floor(i * steps / segments));
-        if (!this.dots[i]) {
-          this.dots[i] = L.circleMarker(latlngs[i],
+        let dot = this._dotsByEntry.get(entry);
+        if (!dot) {
+          dot = L.circleMarker(latlngs[i],
             {
               radius: 3,
               color: this.color,
@@ -84,21 +90,24 @@ export default class EntityHistory {
               fillOpacity: o,
               interactive: true,
             }
-          ).bindTooltip(`${this.entityTitle} ${this.entries[i].timestamp.toLocaleString()}`, {direction: 'top'});
-          created.push(this.dots[i]);
-        } else if (this.dots[i].options.opacity !== o) {
-          this.dots[i].setStyle({ opacity: o, fillOpacity: o });
+          ).bindTooltip(`${this.entityTitle} ${entry.timestamp.toLocaleString()}`, {direction: 'top'});
+          this._dotsByEntry.set(entry, dot);
+          created.push(dot);
+        } else if (o !== undefined && dot.options.opacity !== o) {
+          dot.setStyle({ opacity: o, fillOpacity: o });
         }
+        this.dots[i] = dot;
       }
     }
 
     if (this.showLines) {
       for (let step = 0; step < steps; step++) {
         const points = latlngs.slice(Math.floor(step * segments / steps), Math.floor((step + 1) * segments / steps) + 1);
+        const o = opacity(step);
         if (!this.lines[step]) {
           this.lines[step] = L.polyline(points, {
             color: this.color,
-            opacity: opacity(step),
+            opacity: o,
             interactive: false,
             // Round caps from adjacent segments stack on the shared vertex
             // and make joints darker than the segments (#164).
@@ -106,7 +115,10 @@ export default class EntityHistory {
           });
           created.push(this.lines[step]);
         } else {
-          this.lines[step].setLatLngs(points).setStyle({ opacity: opacity(step) });
+          this.lines[step].setLatLngs(points);
+          if (o !== undefined && this.lines[step].options.opacity !== o) {
+            this.lines[step].setStyle({ opacity: o });
+          }
         }
       }
     }

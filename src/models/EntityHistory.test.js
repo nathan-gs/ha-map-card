@@ -214,5 +214,23 @@ describe('EntityHistory', () => {
         expect(line.getLatLngs()[0]).toEqual(lines[i].getLatLngs().at(-1));
       });
     });
+
+    it('should keep dots at their own coordinates when out-of-order entries are inserted', () => {
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0.5, true, true);
+      const t1 = new TimelineEntry(new Date(2026, 9, 30, 10), 'person.a', 'device_tracker.a', { a: { latitude: 10, longitude: 20 } });
+      const t3 = new TimelineEntry(new Date(2026, 9, 30, 12), 'person.a', 'device_tracker.a', { a: { latitude: 30, longitude: 40 } });
+      const t2 = new TimelineEntry(new Date(2026, 9, 30, 11), 'person.a', 'person.a', { a: { latitude: 20, longitude: 30 } });
+
+      history.react(t1);
+      history.react(t3);
+      history.update();
+
+      history.react(t2);
+      const created = history.update();
+
+      expect(created).toHaveLength(2); // new dot for t2 + second opacity step polyline
+      expect(history.dots[0].getLatLng()).toEqual(L.latLng(10, 20));
+      expect(history.dots[1].getLatLng()).toEqual(L.latLng(20, 30));
+    });
   });
 });
