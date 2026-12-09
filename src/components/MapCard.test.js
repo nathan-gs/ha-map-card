@@ -335,10 +335,10 @@ describe('MapCard', () => {
       expect(styles).toMatch(/:host\s*\{[^}]*display:\s*block;[^}]*height:\s*100%;/);
     });
 
-    it('positions #map absolutely inside a relatively positioned #mapContainer (#218)', () => {
+    it('positions #map absolutely (!important) inside a relatively positioned #mapContainer (#218, #268)', () => {
       const styles = String(MapCard.styles);
       expect(styles).toMatch(/#mapContainer\s*\{[^}]*position:\s*relative;/);
-      expect(styles).toMatch(/#map\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
+      expect(styles).toMatch(/#map\s*\{[^}]*position:\s*absolute\s*!important;[^}]*inset:\s*0;/);
     });
   });
 
