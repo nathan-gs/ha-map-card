@@ -1,4 +1,5 @@
 import { jest, describe, beforeEach, it, expect } from '@jest/globals';
+import L from 'leaflet';
 import MapCard from './MapCard.js';
 
 jest.mock('leaflet');
@@ -347,6 +348,54 @@ describe('MapCard', () => {
       const ev = { stopPropagation: jest.fn() };
       card._stopTouchStart(ev);
       expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('_setupMap', () => {
+    let mapEl, mockMap;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mapEl = {
+        style: { position: '', removeProperty: jest.fn(function (prop) { if (prop === 'position') this.position = ''; }) },
+        classList: { add: jest.fn() },
+      };
+      mockMap = { on: jest.fn(), addLayer: jest.fn() };
+      L.Icon = { Default: {} };
+      L.svg = jest.fn(() => ({ type: 'svg' }));
+      L.canvas = jest.fn(() => ({ type: 'canvas' }));
+      L.map = jest.fn((el) => {
+        // Simulate Leaflet _initLayout() setting inline position: relative
+        el.style.position = 'relative';
+        return mockMap;
+      });
+      card.shadowRoot = { querySelector: jest.fn(() => mapEl) };
+      card.hass = { states: {}, themes: { darkMode: false } };
+      card.themeMode = 'light';
+      card._config = { mapOptions: {}, tileLayer: null };
+    });
+
+    it('clears Leaflet inline position: relative from #map after L.map() (#268)', () => {
+      card._setupMap();
+
+      expect(mapEl.style.removeProperty).toHaveBeenCalledWith('position');
+      expect(mapEl.style.position).toBe('');
+    });
+
+    it('uses L.svg({ padding: 0.5 }) by default, L.canvas when preferCanvas is true, and respects custom renderer (#267)', () => {
+      card._setupMap();
+      expect(L.svg).toHaveBeenCalledWith({ padding: 0.5 });
+      expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ renderer: { type: 'svg' } }));
+
+      card._config = { mapOptions: { preferCanvas: true }, tileLayer: null };
+      card._setupMap();
+      expect(L.canvas).toHaveBeenCalledWith({ padding: 0.5 });
+      expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ renderer: { type: 'canvas' } }));
+
+      const customRenderer = { type: 'custom' };
+      card._config = { mapOptions: { renderer: customRenderer }, tileLayer: null };
+      card._setupMap();
+      expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ renderer: customRenderer }));
     });
   });
 });
