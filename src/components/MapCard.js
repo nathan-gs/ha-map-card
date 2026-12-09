@@ -211,7 +211,14 @@ export default class MapCard extends LitElement {
 
     const mapEl = this.shadowRoot.querySelector('#map');
     // Draw overlays well beyond the view, otherwise they show cut off while zooming out
-    let map = L.map(mapEl, { renderer: L.svg({ padding: 0.5 }), ...this._config.mapOptions });
+    const defaultRenderer = this._config.mapOptions?.preferCanvas
+      ? L.canvas({ padding: 0.5 })
+      : L.svg({ padding: 0.5 });
+    let map = L.map(mapEl, { renderer: defaultRenderer, ...this._config.mapOptions });
+    // Leaflet's _initLayout() writes inline `style="position: relative;"` when
+    // the shadow DOM stylesheet isn't resolved yet, which overrides `#map`'s
+    // `position: absolute` and collapses `#map` to 0px inside a min-height container (#268).
+    mapEl.style.removeProperty('position');
     // Catch up on updates held back while zooming (see render)
     map.on("zoomend", () => this.requestUpdate());
 
@@ -408,9 +415,11 @@ export default class MapCard extends LitElement {
       }
       /* Absolute positioning decouples Leaflet's container from flex sizing,
          preventing a WebKit/Safari layout feedback loop that grows #map to
-         millions of pixels and triggers a tile-request storm (#218). */
+         millions of pixels and triggers a tile-request storm (#218).
+         !important ensures Leaflet's inline `position: relative` cannot
+         override it and collapse #map to 0px (#268). */
       #map {
-        position: absolute;
+        position: absolute !important;
         inset: 0;
         width: 100%;
         height: 100%;
