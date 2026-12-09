@@ -416,7 +416,7 @@ export default class MapCard extends LitElement {
       /* Absolute positioning decouples Leaflet's container from flex sizing,
          preventing a WebKit/Safari layout feedback loop that grows #map to
          millions of pixels and triggers a tile-request storm (#218).
-         !important ensures Leaflet's inline `position: relative` cannot
+         !important ensures Leaflet's inline position: relative cannot
          override it and collapse #map to 0px (#268). */
       #map {
         position: absolute !important;
