@@ -19,6 +19,8 @@ export default class MapConfig {
   y;
   /** @type {number} */
   zoom;
+  /** @type {boolean} */
+  hasExplicitZoom;
   /** @type {number} */
   cardSize;
   /** @type {[EntityConfig]} */
@@ -59,6 +61,7 @@ export default class MapConfig {
     this.focusFollow = new FocusFollowConfig(inputConfig.focus_follow, inputConfig.focus_follow_pause, inputConfig.focus_include_history, inputConfig.focus_radius);
     this.x = inputConfig.x;
     this.y = inputConfig.y;
+    this.hasExplicitZoom = inputConfig.zoom != null;
     this.zoom = this._setConfigWithDefault(inputConfig.zoom, 12);
     this.cardSize = this._setConfigWithDefault(inputConfig.card_size, 5);
     this.mapOptions = this._normalizeMapOptions(this._setConfigWithDefault(inputConfig.map_options, {}));
