@@ -592,6 +592,47 @@ describe("EntitiesRenderService", () => {
       expect(map.setView).toHaveBeenCalledWith([10, 20], 14);
     });
   });
+
+  describe("setInitialView zoom cap (#271)", () => {
+    it("passes maxZoom to fitBounds when zoom is explicitly configured", () => {
+      const map = { fitBounds: jest.fn(), once: jest.fn() };
+      const service = new EntitiesRenderService(
+        map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false,
+        { zoom: 12, hasExplicitZoom: true }
+      );
+      service.entities = testDataToMarker([[51.5, 4.5]]);
+
+      service.setInitialView();
+
+      expect(map.fitBounds).toHaveBeenCalledWith(expect.any(Object), { maxZoom: 12 });
+    });
+
+    it("caps single-point bounds at default zoom when zoom is not explicitly configured", () => {
+      const map = { fitBounds: jest.fn(), once: jest.fn() };
+      const service = new EntitiesRenderService(
+        map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false,
+        { zoom: 12, hasExplicitZoom: false }
+      );
+      service.entities = testDataToMarker([[51.5, 4.5]]);
+
+      service.setInitialView();
+
+      expect(map.fitBounds).toHaveBeenCalledWith(expect.any(Object), { maxZoom: 12 });
+    });
+
+    it("does not cap multi-point fitBounds when zoom is not explicitly configured", () => {
+      const map = { fitBounds: jest.fn(), once: jest.fn() };
+      const service = new EntitiesRenderService(
+        map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false,
+        { zoom: 12, hasExplicitZoom: false }
+      );
+      service.entities = testDataToMarker([[51.5, 4.5], [51.6, 4.6]]);
+
+      service.setInitialView();
+
+      expect(map.fitBounds).toHaveBeenCalledWith(expect.any(Object));
+    });
+  });
 });
 
 function testDataToMarker(testData, focusOnFit = true) {

@@ -343,7 +343,18 @@ export default class EntitiesRenderService {
     this.map.once('moveend', () => {
       this._isAutoFitting = false;
     });
-    this.map.fitBounds(bounds);
+    // Cap fitBounds zoom when the user explicitly configured `zoom`, or when
+    // all points collapse to a single location (otherwise Leaflet zooms all the
+    // way to the tile layer's maxZoom, e.g. 20, #271).
+    const isSinglePoint = bounds.getNorthEast().equals(bounds.getSouthWest());
+    const maxZoom = this.focusCenter?.hasExplicitZoom
+      ? this.focusCenter.zoom
+      : (isSinglePoint && this.focusCenter?.zoom != null ? this.focusCenter.zoom : null);
+    if (maxZoom != null) {
+      this.map.fitBounds(bounds, { maxZoom });
+    } else {
+      this.map.fitBounds(bounds);
+    }
     Logger.debug("[EntitiesRenderService.setInitialView]: Setting initial view to: " + points.join(","));
   }
 }
