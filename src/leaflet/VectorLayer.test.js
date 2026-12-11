@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import VectorLayerConfig from "../configs/VectorLayerConfig.js";
 import VectorLayer from "./VectorLayer.js";
 import { resetWebGL2SupportCache } from "./BaseLayer.js";
+import { resetMapTilesTokenCache } from "../services/HaMapTilesTokenService.js";
 
 jest.mock("../util/Logger.js");
 
@@ -33,7 +34,7 @@ const createMockMap = () => ({
 
 const createMockGlLayer = () => {
   const container = document.createElement("div");
-  const glMap = { setStyle: jest.fn() };
+  const glMap = { setStyle: jest.fn(), on: jest.fn() };
   const layer = {
     addTo: jest.fn(() => layer),
     remove: jest.fn(),
@@ -55,6 +56,7 @@ describe("VectorLayer", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    resetMapTilesTokenCache();
     jest.restoreAllMocks();
   });
 
@@ -286,5 +288,64 @@ describe("VectorLayer", () => {
     const fetchCountBefore = globalThis.fetch.mock.calls.length;
     singleLayer.setDarkMode(true);
     expect(globalThis.fetch.mock.calls.length).toBe(fetchCountBefore);
+  });
+
+  it("composes custom options.transformRequest with root-relative resolution and refreshes token on 403", async () => {
+    mockWebGL2(true);
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => clone(LIGHT_STYLE),
+    });
+
+    const sendMessagePromise = jest
+      .fn()
+      .mockResolvedValueOnce({ token: "tok-v1" })
+      .mockResolvedValueOnce({ token: "tok-v2" });
+    const hass = { connection: { sendMessagePromise } };
+    const userTransform = jest.fn((url) => ({ url: `${url}?custom=1` }));
+    const glLayer = createMockGlLayer();
+    const createVectorLayerFn = jest.fn(() => glLayer);
+
+    const cfg = new VectorLayerConfig({
+      style: "ha",
+      options: { transformRequest: userTransform },
+    });
+    const layer = new VectorLayer(cfg, { hass, createVectorLayerFn });
+    layer.onAdd(createMockMap());
+    await layer.ready;
+
+    const { transformRequest } = createVectorLayerFn.mock.calls[0][0];
+    expect(transformRequest("/api/map_tiles/tilejson.json", "Source")).toEqual({
+      url: `${location.origin}/api/map_tiles/tilejson.json?custom=1`,
+    });
+    expect(userTransform).toHaveBeenCalledWith(`${location.origin}/api/map_tiles/tilejson.json`, "Source");
+
+    // 403 error triggers token refresh
+    const errorHandlers = glLayer._glMap.on.mock.calls.filter(([ev]) => ev === "error").map(([, cb]) => cb);
+    errorHandlers.forEach((cb) => cb({ error: { status: 403 } }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sendMessagePromise).toHaveBeenCalledTimes(2);
+  });
+
+  it("supports inline style objects without fetching and ignores reload() when inactive", async () => {
+    mockWebGL2(true);
+    globalThis.fetch = jest.fn();
+    const glLayer = createMockGlLayer();
+    const cfg = new VectorLayerConfig({
+      style: { version: 8, sources: {}, layers: [] },
+    });
+    const layer = new VectorLayer(cfg, { createVectorLayerFn: () => glLayer });
+
+    // Inactive reload is a no-op
+    layer.reload();
+    expect(glLayer._glMap.setStyle).not.toHaveBeenCalled();
+
+    layer.onAdd(createMockMap());
+    await layer.ready;
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(glLayer.addTo).toHaveBeenCalledTimes(1);
+
+    layer.cleanup();
+    expect(glLayer.remove).toHaveBeenCalledTimes(1);
   });
 });

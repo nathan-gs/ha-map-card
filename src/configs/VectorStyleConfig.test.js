@@ -57,6 +57,23 @@ describe("VectorStyleConfig", () => {
     expect(cfg.light).toBe(inlineStyle);
     expect(cfg.dark).toBe(inlineStyle);
     expect(cfg.hasDarkVariant).toBe(false);
+
+    const lightInline = { version: 8, sources: {}, layers: [{ id: "l" }] };
+    const darkInline = { version: 8, sources: {}, layers: [{ id: "d" }] };
+    const themedInline = new VectorStyleConfig({ light: lightInline, dark: darkInline });
+    expect(themedInline.hasDarkVariant).toBe(true);
+    expect(themedInline.getStyle(false)).toBe(lightInline);
+    expect(themedInline.getStyle(true)).toBe(darkInline);
+  });
+
+  it("falls back when one side of a light/dark object is whitespace", () => {
+    const cfg = new VectorStyleConfig({
+      light: "   ",
+      dark: "https://styles.mydomain.xyz/dark.json",
+    });
+    expect(cfg.light).toBe("https://styles.mydomain.xyz/dark.json");
+    expect(cfg.dark).toBe("https://styles.mydomain.xyz/dark.json");
+    expect(cfg.hasDarkVariant).toBe(false);
   });
 
   it("throws on empty or invalid inputs", () => {

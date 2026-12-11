@@ -97,5 +97,38 @@ describe("TileLayersRenderService", () => {
       expect(cleanupSpy).toHaveBeenCalledTimes(1);
       expect(service.vectorLayers).toHaveLength(0);
     });
+
+    it("generates default labels for unnamed tile, wms, and vector layers when layer_control is true", async () => {
+      jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+      const addTo = jest.fn();
+      const control = { addTo };
+      addTo.mockReturnValue(control);
+      jest.spyOn(L.control, "layers").mockReturnValue(control);
+
+      const map = { addLayer: jest.fn() };
+      const urlResolver = { resolveUrl: (u) => u, registerLayer: jest.fn() };
+      const hass = { connection: {} };
+      const tileCfg = new TileLayerConfig("https://rain.example/{z}/{x}/{y}.png", {});
+      const wmsCfg = new WmsLayerConfig("https://clouds.example/wms", {});
+      const vecCfg = new VectorLayerConfig("ha");
+
+      const service = new TileLayersRenderService(
+        map,
+        [tileCfg],
+        [wmsCfg],
+        urlResolver,
+        {},
+        {},
+        true,
+        [vecCfg],
+        false,
+        hass
+      );
+      await service.setup();
+
+      const [, overlays] = L.control.layers.mock.calls[0];
+      expect(Object.keys(overlays)).toEqual(["TILE 1", "WMS 1", "VECTOR 1"]);
+      expect(service.vectorLayers[0]._hass).toBe(hass);
+    });
   });
 });

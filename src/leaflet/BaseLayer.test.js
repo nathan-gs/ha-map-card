@@ -8,7 +8,9 @@ import {
   resetWebGL2SupportCache,
   resolveWorkerRequest,
   supportsWebGL2,
+  whenMapReady,
 } from "./BaseLayer.js";
+import { resetMapTilesTokenCache } from "../services/HaMapTilesTokenService.js";
 
 jest.mock("../util/Logger.js");
 
@@ -133,6 +135,7 @@ describe("BaseLayer", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    resetMapTilesTokenCache();
     jest.restoreAllMocks();
     jest.useRealTimers();
     Object.defineProperty(document, "hidden", { configurable: true, value: false });
@@ -723,6 +726,88 @@ describe("BaseLayer", () => {
       jest.advanceTimersByTime(CONTEXT_RESTORE_GRACE * 2);
 
       expect(map.addLayer).not.toHaveBeenCalled();
+    });
+
+    it("acquires map_tiles token before mounting, passes transformRequest, and refreshes token on 403 error", async () => {
+      mockWebGL2(true);
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => clone(SAMPLE_LIGHT_STYLE),
+      });
+
+      const sendMessagePromise = jest
+        .fn()
+        .mockResolvedValueOnce({ token: "tok-a" })
+        .mockResolvedValueOnce({ token: "tok-b" });
+      const hass = { connection: { sendMessagePromise } };
+      const map = createMockMap();
+      const glLayer = createMockGlLayer();
+      const createVectorLayerFn = jest.fn(() => glLayer);
+
+      const handle = createBaseLayer({
+        map,
+        vectorStyle: new VectorStyleConfig("ha"),
+        tileLayer: defaultTileLayer,
+        urlResolver: createMockUrlResolver(),
+        hass,
+        darkMode: false,
+        createVectorLayerFn,
+      });
+      await handle.ready;
+
+      expect(sendMessagePromise).toHaveBeenCalledTimes(1);
+      expect(createVectorLayerFn).toHaveBeenCalledWith(
+        expect.objectContaining({ transformRequest: resolveWorkerRequest })
+      );
+      expect(resolveWorkerRequest("/api/map_tiles/tilejson.json")).toEqual({
+        url: `${location.origin}/api/map_tiles/tilejson.json`,
+        headers: { "X-Map-Tiles-Token": "tok-a" },
+      });
+
+      // Non-403 error must NOT refresh token
+      const errorListeners = glLayer._glMap.on.mock.calls.filter(([ev]) => ev === "error").map(([, cb]) => cb);
+      errorListeners.forEach((cb) => cb({ error: { status: 500 } }));
+      expect(sendMessagePromise).toHaveBeenCalledTimes(1);
+
+      // 403 error refreshes token
+      errorListeners.forEach((cb) => cb({ error: { status: 403 } }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(sendMessagePromise).toHaveBeenCalledTimes(2);
+      expect(resolveWorkerRequest("/api/map_tiles/tilejson.json").headers["X-Map-Tiles-Token"]).toBe("tok-b");
+    });
+
+    it("resolves templated attribution on raster fallback and handles maps without whenReady", async () => {
+      mockWebGL2(false);
+      const map = { addLayer: jest.fn() };
+      await expect(whenMapReady(map)).resolves.toBeUndefined();
+
+      const urlResolver = {
+        resolveUrl: jest.fn((u) => u.replace("{{ states('sensor.attr') }}", "Custom Credit")),
+        registerLayer: jest.fn(),
+      };
+      const tileLayer = new TileLayerConfig(
+        "https://tiles.example.com/{z}/{x}/{y}.png",
+        { maxZoom: 20 },
+        null,
+        "&copy; {{ states('sensor.attr') }}"
+      );
+
+      const handle = createBaseLayer({
+        map,
+        vectorStyle: null,
+        tileLayer,
+        urlResolver,
+      });
+      await handle.ready;
+
+      expect(map.addLayer).toHaveBeenCalledTimes(1);
+      const addedLayer = map.addLayer.mock.calls[0][0];
+      expect(addedLayer.options.attribution).toBe("&copy; Custom Credit");
+    });
+
+    it("rejects invalid non-string, non-object style inputs in loadStyle", async () => {
+      await expect(loadStyle(null)).rejects.toThrow("Invalid vector style");
+      await expect(loadStyle(42)).rejects.toThrow("Invalid vector style");
     });
   });
 });
