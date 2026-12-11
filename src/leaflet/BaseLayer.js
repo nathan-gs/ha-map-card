@@ -115,6 +115,21 @@ export async function loadStyle(styleInput, urlResolver) {
 }
 
 /**
+ * Resolve root-relative URLs (e.g. `/api/map_tiles/...`, `/static/map/...`)
+ * against `location.href` so MapLibre's blob-URL worker receives valid absolute
+ * URLs for `new Request(url)`.
+ * @param {string} url
+ * @returns {{ url: string }}
+ */
+export function resolveWorkerRequest(url) {
+  return {
+    url: typeof url === "string" && url.startsWith("/")
+      ? new URL(url, location.href).href
+      : url,
+  };
+}
+
+/**
  * Wait until Leaflet's map has an initial center & zoom set (`whenReady`),
  * since `@maplibre/maplibre-gl-leaflet` reads `map.getCenter()` in `onAdd`.
  * @param {object} map
@@ -273,6 +288,7 @@ export function createBaseLayer({
         style,
         // Draws CJK, kana and hangul with a device font (matching HA's /static/map/ glyph subset).
         localIdeographFontFamily: "sans-serif",
+        transformRequest: resolveWorkerRequest,
         ...(customAttribution ? { attributionControl: { customAttribution } } : {}),
       });
       // The plugin builds the MapLibre map in `onAdd`, so a refused context, a

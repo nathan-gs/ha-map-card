@@ -6,6 +6,7 @@ import {
   createBaseLayer,
   loadStyle,
   resetWebGL2SupportCache,
+  resolveWorkerRequest,
   supportsWebGL2,
 } from "./BaseLayer.js";
 
@@ -150,6 +151,17 @@ describe("BaseLayer", () => {
     it("returns false when WebGL2 context is unavailable", () => {
       mockWebGL2(false);
       expect(supportsWebGL2()).toBe(false);
+    });
+  });
+
+  describe("resolveWorkerRequest", () => {
+    it("resolves root-relative tile and asset URLs against location.href for blob workers", () => {
+      expect(resolveWorkerRequest("/api/map_tiles/vector/11/1045/684.mvt")).toEqual({
+        url: `${location.origin}/api/map_tiles/vector/11/1045/684.mvt`,
+      });
+      expect(resolveWorkerRequest("https://tiles.example.com/11/1045/684.mvt")).toEqual({
+        url: "https://tiles.example.com/11/1045/684.mvt",
+      });
     });
   });
 

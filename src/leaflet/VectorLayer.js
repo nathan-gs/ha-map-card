@@ -1,6 +1,6 @@
 import L from "leaflet";
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
-import { loadStyle, registerStyleTemplates, safeRemove, supportsWebGL2, whenMapReady } from "./BaseLayer.js";
+import { loadStyle, registerStyleTemplates, resolveWorkerRequest, safeRemove, supportsWebGL2, whenMapReady } from "./BaseLayer.js";
 import Logger from "../util/Logger.js";
 
 export default class VectorLayer extends L.Layer {
@@ -63,12 +63,17 @@ export default class VectorLayer extends L.Layer {
         return;
       }
 
-      const { opacity, zIndex, ...restOptions } = this._config.options ?? {};
+      const { opacity, zIndex, transformRequest: userTransform, ...restOptions } = this._config.options ?? {};
+      const transformRequest = (url, resourceType) => {
+        const resolved = resolveWorkerRequest(url);
+        return userTransform ? userTransform(resolved.url, resourceType) : resolved;
+      };
       let glLayer = null;
       try {
         glLayer = this._createVectorLayerFn({
           localIdeographFontFamily: "sans-serif",
           ...restOptions,
+          transformRequest,
           style,
         });
         glLayer.addTo(map);
