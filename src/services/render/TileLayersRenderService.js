@@ -32,7 +32,7 @@ export default class TileLayersService {
   /** @type {VectorLayer[]} */
   vectorLayers = [];
 
-  constructor(map, tileLayersConfig, wmsLayersConfig, urlResolver, linkedEntityService, dateRangeManager, layerControl = false, vectorLayersConfig = [], darkMode = false) {
+  constructor(map, tileLayersConfig, wmsLayersConfig, urlResolver, linkedEntityService, dateRangeManager, layerControl = false, vectorLayersConfig = [], darkMode = false, hass = null) {
     this.map = map;
     this.tileLayersConfig = tileLayersConfig;
     this.wmsLayersConfig = wmsLayersConfig;
@@ -42,6 +42,7 @@ export default class TileLayersService {
     this.dateRangeManager = dateRangeManager;
     this.layerControl = Boolean(layerControl);
     this.darkMode = Boolean(darkMode);
+    this.hass = hass;
   }
 
   async setup() {
@@ -102,6 +103,7 @@ export default class TileLayersService {
     configs.forEach((cfg, idx) => {
       const vectorLayer = new VectorLayer(cfg, {
         urlResolver: this.urlResolver,
+        hass: this.hass,
         darkMode: this.darkMode,
       });
       this.vectorLayers.push(vectorLayer);

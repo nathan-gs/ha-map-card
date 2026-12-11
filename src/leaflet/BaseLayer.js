@@ -1,6 +1,7 @@
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
 import TileLayer from "./TileLayer.js";
 import Logger from "../util/Logger.js";
+import { ensureMapTilesToken, refreshMapTilesToken, withMapTilesToken } from "../services/HaMapTilesTokenService.js";
 
 // On the map, not the layer: only Leaflet tile layers report their own limits,
 // and marker clustering throws without a maximum. The floor is 1 because at
@@ -115,18 +116,14 @@ export async function loadStyle(styleInput, urlResolver) {
 }
 
 /**
- * Resolve root-relative URLs (e.g. `/api/map_tiles/...`, `/static/map/...`)
- * against `location.href` so MapLibre's blob-URL worker receives valid absolute
- * URLs for `new Request(url)`.
+ * MapLibre `transformRequest`: resolves root-relative URLs against the HA
+ * instance origin for blob workers and attaches HA's `X-Map-Tiles-Token` on
+ * `/api/map_tiles/` requests.
  * @param {string} url
- * @returns {{ url: string }}
+ * @returns {{ url: string, headers?: Record<string, string> }}
  */
 export function resolveWorkerRequest(url) {
-  return {
-    url: typeof url === "string" && url.startsWith("/")
-      ? new URL(url, location.href).href
-      : url,
-  };
+  return withMapTilesToken(url);
 }
 
 /**
@@ -151,6 +148,7 @@ export function whenMapReady(map) {
  * @param {import("../configs/VectorStyleConfig.js").default|null} params.vectorStyle
  * @param {import("../configs/TileLayerConfig.js").default|null} params.tileLayer
  * @param {object} [params.urlResolver]
+ * @param {object} [params.hass]
  * @param {boolean} [params.darkMode]
  * @param {string|null} [params.customAttribution]
  * @param {Function} [params.createVectorLayerFn]
@@ -161,6 +159,7 @@ export function createBaseLayer({
   vectorStyle,
   tileLayer,
   urlResolver,
+  hass = null,
   darkMode = false,
   customAttribution = null,
   createVectorLayerFn = maplibreGL,
@@ -272,6 +271,7 @@ export function createBaseLayer({
       [style] = await Promise.all([
         loadStyle(vectorStyle.getStyle(fetchedDarkMode), urlResolver),
         whenMapReady(map),
+        ensureMapTilesToken(hass),
       ]);
     } catch (err) {
       Logger.warn("[BaseLayer] Failed to load vector style, falling back to raster tiles", err);
@@ -319,6 +319,11 @@ export function createBaseLayer({
     glMap?.on?.("webglcontextrestored", () => {
       contextLost = false;
       clearTimeout(fallbackTimeout);
+    });
+    glMap?.on?.("error", (ev) => {
+      if (ev?.error?.status === 403) {
+        refreshMapTilesToken();
+      }
     });
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
