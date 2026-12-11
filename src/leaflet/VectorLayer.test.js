@@ -344,6 +344,7 @@ describe("VectorLayer", () => {
     await layer.ready;
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(glLayer.addTo).toHaveBeenCalledTimes(1);
+    expect(glLayer._container.style.zIndex).toBe("1");
 
     layer.cleanup();
     expect(glLayer.remove).toHaveBeenCalledTimes(1);

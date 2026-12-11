@@ -518,14 +518,19 @@ export default class MapCard extends LitElement {
       .leaflet-tile-pane .leaflet-tile {
         filter: var(--map-filter);
       }
-      /* The only two rules the MapLibre canvas needs from its stylesheet; the
-         rest styles controls and popups we do not render. */
-      .leaflet-gl-layer {
-        z-index: 0;
-      }
+      /* The only rules the MapLibre canvas needs from its stylesheet; the
+         rest styles controls and popups we do not render. Absolute positioning
+         on .leaflet-gl-layer ensures multiple GL layers stack at (0, 0) instead
+         of flowing vertically below each other inside tilePane. */
       .maplibregl-map {
         position: relative;
         overflow: hidden;
+      }
+      .leaflet-gl-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 0;
       }
       .maplibregl-canvas {
         position: absolute;

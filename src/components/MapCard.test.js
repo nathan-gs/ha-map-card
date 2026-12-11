@@ -347,7 +347,7 @@ describe('MapCard', () => {
       const styles = String(MapCard.styles);
       expect(styles).toMatch(/\.leaflet-tile-pane\s+\.leaflet-tile\s*\{[^}]*filter:\s*var\(--map-filter\);/);
       expect(styles).not.toMatch(/\.leaflet-tile-pane\s*\{/);
-      expect(styles).toMatch(/\.leaflet-gl-layer\s*\{[^}]*z-index:\s*0;/);
+      expect(styles).toMatch(/\.leaflet-gl-layer\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*left:\s*0;[^}]*z-index:\s*0;/);
       expect(styles).toMatch(/\.maplibregl-map\s*\{[^}]*position:\s*relative;/);
       expect(styles).toMatch(/\.maplibregl-canvas\s*\{[^}]*position:\s*absolute;/);
     });

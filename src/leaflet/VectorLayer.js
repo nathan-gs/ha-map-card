@@ -99,7 +99,8 @@ export default class VectorLayer extends L.Layer {
       const container = glLayer.getContainer?.();
       if (container) {
         if (opacity != null) container.style.opacity = String(opacity);
-        if (zIndex != null) container.style.zIndex = String(zIndex);
+        // Default zIndex to 1 (matching Leaflet GridLayer) so overlays sit above the base layer (z-index: 0).
+        container.style.zIndex = String(zIndex ?? 1);
       }
 
       if (this._darkMode !== this._appliedDarkMode && this._config.style.hasDarkVariant) {
