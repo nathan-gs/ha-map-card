@@ -138,6 +138,23 @@ entities:
 | `visible` | Default `true`. Set to `false` to start hidden until toggled on via the layer control (avoids allocating a WebGL context until shown). |
 | `options` | Optional layer options (`opacity`, `zIndex`, and MapLibre GL / `@maplibre/maplibre-gl-leaflet` options).                           |
 
+#### External vector servers & API tokens
+
+Home Assistant's built-in `X-Map-Tiles-Token` is **only** sent to your own Home Assistant instance's `/api/map_tiles/` proxy and is never sent to external hosts.
+
+If your external vector tile provider (e.g., MapTiler, Protomaps, Stadia, or a self-hosted server) requires an API key or token:
+
+1. **Pass the token in the style URL** (inline or via a Home Assistant helper/sensor using `{{ states('...') }}` so you don't repeat the key across cards):
+
+```yaml
+type: custom:map-card
+vector_style: https://api.maptiler.com/maps/streets-v2/style.json?key={{ states('input_text.maptiler_key') }}
+entities:
+  - zone.home
+```
+
+2. **Tile / glyph / sprite URLs inside the style JSON**: For self-hosted styles (e.g., Protomaps), include any required `?key=` or `?token=` query parameter on the `sources.*.tiles` / `sources.*.url` entries in your style JSON (or host the style JSON locally under `/local/` with the token embedded in its source URLs). Make sure your external tile server sends CORS headers (`Access-Control-Allow-Origin`) for your Home Assistant origin.
+
 ### URL Entity lookup
 
 You can add dynamic url's, for example to use a sensor value in the url. When the parameter changes, the map will redraw with the new tile layer.
