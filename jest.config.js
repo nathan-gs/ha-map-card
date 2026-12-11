@@ -6,5 +6,8 @@ module.exports = {
       "/node_modules/(?!(@open-wc|lit|@esm-bundle)).+\\.js$"
     ],
     moduleFileExtensions: ['js', 'json'],
+    moduleNameMapper: {
+      '^maplibre-gl$': '<rootDir>/src/__mocks__/maplibre-gl.js',
+    },
     testEnvironment: 'jsdom',
   };

@@ -1,6 +1,7 @@
 import TileLayersRenderService from "./TileLayersRenderService";
 import TileLayerConfig from "../../configs/TileLayerConfig";
 import WmsLayerConfig from "../../configs/WmsLayerConfig";
+import VectorLayerConfig from "../../configs/VectorLayerConfig";
 import L from "leaflet";
 import { describe, expect, it, jest, afterEach } from "@jest/globals";
 
@@ -52,6 +53,49 @@ describe("TileLayersRenderService", () => {
       await service.setup();
 
       expect(layersSpy).not.toHaveBeenCalled();
+    });
+
+    it("combines tile_layers, wms, and vector_layers in the layer control and propagates dark mode / cleanup", async () => {
+      jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+      const addTo = jest.fn();
+      const control = { addTo };
+      addTo.mockReturnValue(control);
+      jest.spyOn(L.control, "layers").mockReturnValue(control);
+
+      const map = { addLayer: jest.fn() };
+      const urlResolver = { resolveUrl: (u) => u, registerLayer: jest.fn() };
+      const tileCfg = new TileLayerConfig("https://rain.example/{z}/{x}/{y}.png", {}, null, null, "Rain", true);
+      const wmsCfg = new WmsLayerConfig("https://clouds.example/wms", {}, null, null, "Clouds", false);
+      const vecVisible = new VectorLayerConfig({ style: "https://styles.example.com/transit.json", name: "Transit", visible: true });
+      const vecHidden = new VectorLayerConfig({ style: "ha", name: "HA Vector", visible: false });
+
+      const service = new TileLayersRenderService(
+        map,
+        [tileCfg],
+        [wmsCfg],
+        urlResolver,
+        {},
+        {},
+        false,
+        [vecVisible, vecHidden],
+        false
+      );
+      await service.setup();
+
+      // Rain + Transit added immediately; Clouds + HA Vector hidden initially
+      expect(map.addLayer).toHaveBeenCalledTimes(2);
+      const [baseLayers, overlays] = L.control.layers.mock.calls[0];
+      expect(baseLayers).toBeNull();
+      expect(Object.keys(overlays)).toEqual(["Rain", "Clouds", "Transit", "HA Vector"]);
+
+      const darkSpy = jest.spyOn(service.vectorLayers[1], "setDarkMode");
+      service.setDarkMode(true);
+      expect(darkSpy).toHaveBeenCalledWith(true);
+
+      const cleanupSpy = jest.spyOn(service.vectorLayers[0], "cleanup");
+      service.cleanup();
+      expect(cleanupSpy).toHaveBeenCalledTimes(1);
+      expect(service.vectorLayers).toHaveLength(0);
     });
   });
 });

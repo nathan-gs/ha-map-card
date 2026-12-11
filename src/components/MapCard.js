@@ -11,7 +11,7 @@ import HaUrlResolveService from '../services/HaUrlResolveService.js';
 import TileLayersService from '../services/render/TileLayersRenderService.js';
 import EntitiesRenderService from '../services/render/EntitiesRenderService.js';
 import InitialViewRenderService from '../services/render/InitialViewRenderService.js';
-import TileLayer from '../leaflet/TileLayer.js';
+import { createBaseLayer, MAP_MIN_ZOOM, MAP_MAX_ZOOM } from '../leaflet/BaseLayer.js';
 import PluginsRenderService from '../services/render/PluginsRenderService.js';
 import GeoJsonRenderService from '../services/render/GeoJsonRenderService.js';
 
@@ -50,6 +50,8 @@ export default class MapCard extends LitElement {
   pluginsRenderService;
   /** @type {GeoJsonRenderService} */
   geoJsonRenderService;
+  /** @type {{ setDarkMode: (darkMode: boolean) => void, cleanup: () => void, ready: Promise<void> }|undefined} */
+  baseLayer;
   hasError = false;
   hadError = false;
 
@@ -72,7 +74,7 @@ export default class MapCard extends LitElement {
     if (this._config.historyDateSelection) {
       this.dateRangeManager = new HaDateRangeService(this.hass);
     }
-    this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl);
+    this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode());
     this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom });
     this.initialViewRenderService = new InitialViewRenderService(this.map, this._config, this.hass, this.entitiesRenderService);
 
@@ -117,6 +119,14 @@ export default class MapCard extends LitElement {
     }
 
     if (this.map && !HaMapUtilities.isZooming(this.map)) {
+      const isDark = this._isDarkMode();
+      const mapEl = this.shadowRoot?.querySelector('#map');
+      if (mapEl?.classList?.toggle) {
+        mapEl.classList.toggle('dark', isDark);
+        mapEl.classList.toggle('light', !isDark);
+      }
+      this.baseLayer?.setDarkMode(isDark);
+      this.tileLayersService?.setDarkMode?.(isDark);
       this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
@@ -214,7 +224,16 @@ export default class MapCard extends LitElement {
     const defaultRenderer = this._config.mapOptions?.preferCanvas
       ? L.canvas({ padding: 0.5 })
       : L.svg({ padding: 0.5 });
-    let map = L.map(mapEl, { renderer: defaultRenderer, ...this._config.mapOptions });
+    const mapOptions = { renderer: defaultRenderer, ...this._config.mapOptions };
+    if (this._config.vectorStyle || this._config.vectorLayers?.length > 0) {
+      if (mapOptions.minZoom == null) {
+        mapOptions.minZoom = MAP_MIN_ZOOM;
+      }
+      if (mapOptions.maxZoom == null) {
+        mapOptions.maxZoom = this._config.effectiveMaxZoom ?? MAP_MAX_ZOOM;
+      }
+    }
+    let map = L.map(mapEl, mapOptions);
     // Leaflet's _initLayout() writes inline `style="position: relative;"` when
     // the shadow DOM stylesheet isn't resolved yet, which overrides `#map`'s
     // `position: absolute` and collapses `#map` to 0px inside a min-height container (#268).
@@ -223,18 +242,22 @@ export default class MapCard extends LitElement {
     map.on("zoomend", () => this.requestUpdate());
 
     // Add dark class if darkmode
-    this._isDarkMode() ? mapEl.classList.add('dark') : mapEl.classList.add('light');
+    const isDark = this._isDarkMode();
+    isDark ? mapEl.classList.add('dark') : mapEl.classList.add('light');
 
-    if (this._config.tileLayer) {
-      let tileUrl = this.urlResolver.resolveUrl(this._config.tileLayer.url);
-      const tileOptions = { ...this._config.tileLayer.options };
-      if (typeof tileOptions.attribution === "string") {
-        tileOptions.attribution = this.urlResolver.resolveUrl(tileOptions.attribution);
-      }
-      let layer = new TileLayer(tileUrl, tileOptions);
-      map.addLayer(layer);
-      this.urlResolver.registerLayer(layer, this._config.tileLayer.url);
-    }
+    const customAttribution =
+      this._config.hasExplicitTileLayerAttribution && typeof this._config.tileLayer?.options?.attribution === "string"
+        ? this.urlResolver.resolveUrl(this._config.tileLayer.options.attribution)
+        : null;
+
+    this.baseLayer = createBaseLayer({
+      map,
+      vectorStyle: this._config.vectorStyle ?? null,
+      tileLayer: this._config.tileLayer ?? null,
+      urlResolver: this.urlResolver,
+      darkMode: isDark,
+      customAttribution,
+    });
     return map;
   }
 
@@ -340,8 +363,11 @@ export default class MapCard extends LitElement {
     this.dateRangeManager?.disconnect();
     this.linkedEntityService?.disconnect();
     this.pluginsRenderService?.cleanup();
+    this.tileLayersService?.cleanup?.();
     this.geoJsonRenderService?.cleanup();
     this.entitiesRenderService?.cleanup();
+    this.baseLayer?.cleanup();
+    this.baseLayer = undefined;
     this.map.remove();
     this.map = undefined;
   }
@@ -358,7 +384,7 @@ export default class MapCard extends LitElement {
   _isDarkMode() {
     return (
       this.themeMode === "dark" ||
-      (this.themeMode === "auto" && Boolean(this.hass.themes.darkMode))
+      (this.themeMode === "auto" && Boolean(this.hass?.themes?.darkMode))
     );
   }
 
@@ -486,8 +512,24 @@ export default class MapCard extends LitElement {
         background-color: #1c1c1c;
         color: #ffffff;
       }
-      .leaflet-tile-pane {
+      /* Only raster tiles are inverted for dark mode; vector styles ship their
+         own dark cartography. */
+      .leaflet-tile-pane .leaflet-tile {
         filter: var(--map-filter);
+      }
+      /* The only two rules the MapLibre canvas needs from its stylesheet; the
+         rest styles controls and popups we do not render. */
+      .leaflet-gl-layer {
+        z-index: 0;
+      }
+      .maplibregl-map {
+        position: relative;
+        overflow: hidden;
+      }
+      .maplibregl-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
       }
     `;
   }

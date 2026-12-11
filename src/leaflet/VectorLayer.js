@@ -1,0 +1,160 @@
+import L from "leaflet";
+import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
+import { loadStyle, registerStyleTemplates, safeRemove, supportsWebGL2, whenMapReady } from "./BaseLayer.js";
+import Logger from "../util/Logger.js";
+
+export default class VectorLayer extends L.Layer {
+  /**
+   * @param {import("../configs/VectorLayerConfig.js").default} config
+   * @param {object} [params]
+   * @param {object} [params.urlResolver]
+   * @param {boolean} [params.darkMode]
+   * @param {Function} [params.createVectorLayerFn]
+   */
+  constructor(config, { urlResolver = null, darkMode = false, createVectorLayerFn = maplibreGL } = {}) {
+    super();
+    this._config = config;
+    this._urlResolver = urlResolver;
+    this._createVectorLayerFn = createVectorLayerFn;
+    this._darkMode = Boolean(darkMode);
+    this._appliedDarkMode = this._darkMode;
+    this._active = false;
+    this._glLayer = null;
+    this._latestRequest = 0;
+    this._templatesRegistered = false;
+    this.ready = Promise.resolve();
+  }
+
+  /**
+   * Called by Leaflet when the layer is added to the map (including via layer control).
+   * @param {L.Map} map
+   * @returns {this}
+   */
+  onAdd(map) {
+    this._map = map;
+    this._active = true;
+
+    if (!supportsWebGL2()) {
+      Logger.warn("[VectorLayer] WebGL2 is not supported; skipping vector overlay");
+      return this;
+    }
+
+    if (!this._templatesRegistered) {
+      this._templatesRegistered = true;
+      registerStyleTemplates(this._urlResolver, this._config.style, () => this.reload());
+    }
+
+    const request = ++this._latestRequest;
+    const fetchedDarkMode = this._darkMode;
+
+    this.ready = (async () => {
+      let style;
+      try {
+        [style] = await Promise.all([
+          loadStyle(this._config.style.getStyle(fetchedDarkMode), this._urlResolver),
+          whenMapReady(map),
+        ]);
+      } catch (err) {
+        Logger.warn("[VectorLayer] Failed to load vector overlay style", err);
+        return;
+      }
+
+      if (!this._active || request !== this._latestRequest || this._map !== map) {
+        return;
+      }
+
+      const { opacity, zIndex, ...restOptions } = this._config.options ?? {};
+      let glLayer = null;
+      try {
+        glLayer = this._createVectorLayerFn({
+          localIdeographFontFamily: "sans-serif",
+          ...restOptions,
+          style,
+        });
+        glLayer.addTo(map);
+      } catch (err) {
+        Logger.warn("[VectorLayer] Failed to initialize MapLibre GL overlay", err);
+        safeRemove(glLayer);
+        return;
+      }
+
+      this._glLayer = glLayer;
+      this._appliedDarkMode = fetchedDarkMode;
+
+      const container = glLayer.getContainer?.();
+      if (container) {
+        if (opacity != null) container.style.opacity = String(opacity);
+        if (zIndex != null) container.style.zIndex = String(zIndex);
+      }
+
+      if (this._darkMode !== this._appliedDarkMode && this._config.style.hasDarkVariant) {
+        this._updateStyle(this._darkMode, true);
+      }
+    })();
+
+    return this;
+  }
+
+  /**
+   * Called by Leaflet when the layer is removed from the map (including via layer control).
+   * @returns {this}
+   */
+  onRemove() {
+    this._active = false;
+    this._latestRequest++;
+    safeRemove(this._glLayer);
+    this._glLayer = null;
+    this._map = null;
+    return this;
+  }
+
+  /**
+   * Switch light/dark vector style if the layer defines separate variants.
+   * @param {boolean} darkMode
+   */
+  setDarkMode(darkMode) {
+    const next = Boolean(darkMode);
+    const unchanged = !this._config.style.hasDarkVariant || (next === this._darkMode && Boolean(this._glLayer));
+    this._darkMode = next;
+    if (!unchanged && this._active && this._glLayer) {
+      this._updateStyle(next, false);
+    }
+  }
+
+  /**
+   * Force reload of the current style (e.g. when a templated entity state changes).
+   */
+  reload() {
+    if (this._active && this._glLayer) {
+      this._updateStyle(this._darkMode, true);
+    }
+  }
+
+  /**
+   * Clean up the overlay on card teardown.
+   */
+  cleanup() {
+    this.onRemove();
+  }
+
+  /**
+   * @param {boolean} darkMode
+   * @param {boolean} force
+   */
+  _updateStyle(darkMode, force) {
+    if (!force && darkMode === this._appliedDarkMode) {
+      return;
+    }
+    const request = ++this._latestRequest;
+    loadStyle(this._config.style.getStyle(darkMode), this._urlResolver)
+      .then((style) => {
+        if (this._active && this._glLayer && request === this._latestRequest) {
+          this._appliedDarkMode = darkMode;
+          this._glLayer.getMaplibreMap()?.setStyle(style);
+        }
+      })
+      .catch((err) => {
+        Logger.warn("[VectorLayer] Failed to update vector overlay style", err);
+      });
+  }
+}

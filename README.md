@@ -50,7 +50,9 @@ y: 3.652
 | `wms`                    | []                                                                                                                           | WMS Layers, an array of `WMS` see below      |
 | `geojson`                | []                                                                                                                           | Card-level GeoJSON layers (from an HA `entity` or external/local `url`). See [Card-level GeoJSON layers](#card-level-geojson-layers). |
 | `tile_layers`            | []                                                                                                                           | Tile Layers, an array of `Tile Layers` see below      |
-| `tile_layer_url`         | https://tile.openstreetmap.org/{z}/{x}/{y}.png or `https://tile.example.com/{{states('sensor.test') }}/{z}/{x}/{y}.png`      | Override the default map source, the url supports entity lookups. See [URL Entity lookup](#url-entity-lookup).            |
+| `vector_layers`          | []                                                                                                                           | Vector (MapLibre GL / MVT) overlay layers, an array of `Vector Layers`. Can be combined with `tile_layers`, `wms`, and `layer_control`. See [Vector / MVT styles](#vector--mvt-styles). |
+| `vector_style`           | `ha` (when `tile_layer_url` is unset)                                                                                        | Vector/MVT MapLibre style: `ha` (Home Assistant's native `/static/map/{light,dark}.json`), a style JSON URL, `{ light, dark }` URLs, or `false` to use raster `tile_layer_url` instead. Automatically falls back to `tile_layer_url` on devices without WebGL2 or if the style cannot be loaded. See [Vector / MVT styles](#vector--mvt-styles). |
+| `tile_layer_url`         | https://tile.openstreetmap.org/{z}/{x}/{y}.png or `https://tile.example.com/{{states('sensor.test') }}/{z}/{x}/{y}.png`      | Override the base map with a raster tile source (disables default `vector_style`, or acts as raster fallback when `vector_style` is also set). Supports entity lookups. See [URL Entity lookup](#url-entity-lookup). |
 | `tile_layer_attribution` | &amp;copy; &lt;a href&#x3D;&quot;http:&#x2F;&#x2F;www.openstreetmap.org&#x2F;copyright&quot;&gt;OpenStreetMap&lt;&#x2F;a&gt; | Set the correct map attribution (also supports `{{ states('...') }}` entity lookups) |
 | `tile_layer_options` | {}                                                                                                                               | The `options` for the default [TileLayer](https://leafletjs.com/reference.html#tilelayer) |
 | `history_date_selection` | false                                                                                                                        | Will link with a `energy-date-selection` on the page to provide an interactive  date range picker. |
@@ -61,7 +63,7 @@ y: 3.652
 | `focus_radius`        | 0                                     | Optional max distance in meters from `focus_entity` / `[x, y]`; entities further away are excluded from fit bounds (`0` disables). |
 | `map_options`          | {}                                                                                                                           | The `options` for the default [Leaflet Map](https://leafletjs.com/reference.html#map) |
 | `cluster_markers`      | false                                                                                                                        | Enable marker clustering to group nearby entities together. Click the group icon button to toggle clustering on/off. |
-| `layer_control`        | false                                                                                                                        | Show a Leaflet layer control to toggle `tile_layers` and `wms` overlays on/off (also enabled automatically when any overlay specifies `name`). |
+| `layer_control`        | false                                                                                                                        | Show a Leaflet layer control to toggle `tile_layers`, `wms`, and `vector_layers` overlays on/off (also enabled automatically when any overlay specifies `name`). |
 | `debug` | false                                                                                                                        | Enable debug messages in console.
 | `plugins`            | []                                                                                                                           | An array of plugin definitions, see: [Plugin Options](#plugin-options), [Available plugins](#available-plugins) and [Developing plugins](#developing-plugins)     |
 
@@ -84,6 +86,57 @@ entities:
 
 
 If `x` & `y` or `focus_entity` is not set it will take the lat/long from the __first entity__.
+
+### Vector / MVT styles
+
+By default (when `tile_layer_url` is not set), the card uses Home Assistant's native OpenStreetMap vector map (`/static/map/light.json` and `/static/map/dark.json`, available in Home Assistant 2026.9+) rendered via MapLibre GL. On devices without WebGL2, on older Home Assistant versions, or if a WebGL context is lost, it automatically falls back to OpenStreetMap raster tiles (`tile_layer_url`).
+
+You can also point `vector_style` at your own MapLibre/MVT style JSON (e.g., self-hosted Protomaps):
+
+```yaml
+type: custom:map-card
+vector_style:
+  light: https://styles.mydomain.xyz/light.json
+  dark: https://styles.mydomain.xyz/dark.json
+entities:
+  - zone.home
+```
+
+Or use a single style URL (supports `{{ states('...') }}` entity lookups), or disable vector tiles to use the default OpenStreetMap raster tiles:
+
+```yaml
+type: custom:map-card
+vector_style: false
+entities:
+  - zone.home
+```
+
+You can also add toggleable MapLibre GL vector overlays with `vector_layers` (mirroring `tile_layers` / `wms` and sharing the same `layer_control`):
+
+```yaml
+type: custom:map-card
+layer_control: true
+vector_layers:
+  - style: https://styles.mydomain.xyz/transit.json
+    name: Transit
+    visible: true
+    options:
+      opacity: 0.8
+  - style:
+      light: https://styles.mydomain.xyz/alt-light.json
+      dark: https://styles.mydomain.xyz/alt-dark.json
+    name: Alternate Vector
+    visible: false
+entities:
+  - zone.home
+```
+
+| name      | note                                                                                                                               |
+|-----------|------------------------------------------------------------------------------------------------------------------------------------|
+| `style`   | Style URL, `ha`, `{ light, dark }` object, or inline MapLibre style spec (`url` is also accepted as an alias for `style`).         |
+| `name`    | Optional display label for the Leaflet layer control (setting `name` automatically shows the layer control).                       |
+| `visible` | Default `true`. Set to `false` to start hidden until toggled on via the layer control (avoids allocating a WebGL context until shown). |
+| `options` | Optional layer options (`opacity`, `zIndex`, and MapLibre GL / `@maplibre/maplibre-gl-leaflet` options).                           |
 
 ### URL Entity lookup
 
