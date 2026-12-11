@@ -149,4 +149,21 @@ describe("HaMapTilesTokenService", () => {
       url: "https://my-ha.example.com/api/map_tiles/vector/1/2/3.mvt?v=1&token=tok-q",
     });
   });
+
+  it("never sends HA map_tiles tokens to external origins, even if their path starts with /api/map_tiles/", async () => {
+    const hass = {
+      connection: {
+        sendMessagePromise: jest.fn().mockResolvedValue({ token: "secret-ha-token" }),
+      },
+    };
+    await ensureMapTilesToken(hass);
+
+    const externalMvt = withMapTilesToken("https://tiles.mydomain.xyz/20260421/0/0/0.mvt");
+    expect(externalMvt).toEqual({ url: "https://tiles.mydomain.xyz/20260421/0/0/0.mvt" });
+    expect(externalMvt.headers).toBeUndefined();
+
+    const externalSamePath = withMapTilesToken("https://evil.example.com/api/map_tiles/vector/0/0/0.mvt");
+    expect(externalSamePath).toEqual({ url: "https://evil.example.com/api/map_tiles/vector/0/0/0.mvt" });
+    expect(externalSamePath.headers).toBeUndefined();
+  });
 });

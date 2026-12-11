@@ -107,11 +107,13 @@ export function withMapTilesToken(url) {
     return { url };
   }
 
-  if (!parsed.pathname.startsWith(`${MAP_TILES_PATH}/`)) {
+  const haOrigin = instanceOrigin();
+  const isHaOrigin = parsed.origin === haOrigin || parsed.origin === location.origin;
+  if (!isHaOrigin || !parsed.pathname.startsWith(`${MAP_TILES_PATH}/`)) {
     return { url: typeof url === "string" && url.startsWith("/") ? parsed.href : url };
   }
 
-  const onInstance = new URL(`${instanceOrigin()}${parsed.pathname}${parsed.search}`);
+  const onInstance = new URL(`${haOrigin}${parsed.pathname}${parsed.search}`);
   if (!token) {
     return { url: onInstance.href };
   }
