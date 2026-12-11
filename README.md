@@ -457,17 +457,14 @@ geojson:
 | `options` | The leaflet layer [WMS options](https://leafletjs.com/reference.html#tilelayer-wms) or [Tile Layer options](https://leafletjs.com/reference.html#tilelayer) |
 | `history` | The name of the layer option which controls the dat, if it supports a date or time option. Set history to the name of this property. The `history_start` value, state or date range picker will then set this property on the layer and update it as necessary. |
 
-#### Zooming & `tile_layer_options.maxZoom`
+#### Zooming & `maxZoom`
 
-By default, tile layers use `maxZoom: 20` (or higher if `zoom` or `map_options.maxZoom` is set higher), and the default OpenStreetMap tile layer sets `maxNativeZoom: 19` so zooming past 19 upscales zoom-19 tiles smoothly instead of returning blank/404 tiles. You can still override either option explicitly:
+By default, the map and tile layers use `maxZoom: 20` (matching Home Assistant's built-in map, or higher if `zoom` is set higher), and the default OpenStreetMap raster fallback sets `maxNativeZoom: 19` so zooming past 19 upscales smoothly instead of returning blank/404 tiles. Setting `map_options.maxZoom` (or `tile_layer_options.maxZoom`) automatically aligns `maxZoom` across the map, vector base layer, and `tile_layers`:
 
 ```yaml
 type: custom:map-card
 map_options:
   maxZoom: 22
-tile_layer_options:
-  maxZoom: 22
-  maxNativeZoom: 19
 ```
 
 #### OSM & `tile_layer_options.referrerPolicy`

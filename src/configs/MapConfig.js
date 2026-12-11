@@ -6,6 +6,7 @@ import WmsLayerConfig from "./WmsLayerConfig.js";
 import GeoJsonLayerConfig from "./GeoJsonLayerConfig.js";
 import VectorStyleConfig from "./VectorStyleConfig.js";
 import VectorLayerConfig from "./VectorLayerConfig.js";
+import { MAP_MAX_ZOOM } from "../leaflet/BaseLayer.js";
 import Logger from "../util/Logger.js";
 import Entity from "../models/Entity.js";
 import FocusFollowConfig from "./FocusFollowConfig.js";
@@ -127,10 +128,15 @@ export default class MapConfig {
     });
 
     // Leaflet's TileLayer defaults maxZoom to 18, which hides tiles whenever the
-    // map zooms past 18 (#155). Default tile layers to at least 20 (matching HA's
-    // built-in map) or higher when zoom / map_options.maxZoom asks for it, and
-    // set maxNativeZoom: 19 on default OSM so overzooming upscales instead of 404ing.
-    const effectiveMaxZoom = Math.max(this.mapOptions.maxZoom ?? 0, this.zoom ?? 0, 20);
+    // map zooms past 18 (#155). Align maxZoom across the map, vector base layer,
+    // and tile layers: honor explicit map_options.maxZoom or tile_layer_options.maxZoom,
+    // otherwise default to at least 20 (matching HA's built-in map) or higher when
+    // zoom asks for it. Default OSM sets maxNativeZoom: 19 so overzooming upscales.
+    const rawTileLayerOptions = this._setConfigWithDefault(inputConfig.tile_layer_options, {});
+    const explicitMaxZoom = this.mapOptions.maxZoom ?? rawTileLayerOptions.maxZoom;
+    const effectiveMaxZoom = explicitMaxZoom != null
+      ? explicitMaxZoom
+      : Math.max(this.zoom ?? 0, MAP_MAX_ZOOM);
     this.effectiveMaxZoom = effectiveMaxZoom;
 
     // Allow as none array
@@ -155,7 +161,6 @@ export default class MapConfig {
     const isDefaultOsm = inputConfig.tile_layer_url == null;
     this.hasExplicitTileLayerAttribution = inputConfig.tile_layer_attribution != null;
     const tileLayerUrl = this._setConfigWithDefault(inputConfig.tile_layer_url, "https://tile.openstreetmap.org/{z}/{x}/{y}.png");
-    const rawTileLayerOptions = this._setConfigWithDefault(inputConfig.tile_layer_options, {});
     const tileLayerDefaults = {
       maxZoom: effectiveMaxZoom,
       ...(isDefaultOsm ? { maxNativeZoom: 19 } : {}),

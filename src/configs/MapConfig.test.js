@@ -120,6 +120,24 @@ describe("MapConfig tile layer zoom defaults (#155)", () => {
     expect(cfg.tileLayer.options.maxNativeZoom).toBeUndefined();
     expect(cfg.tileLayers[0].options.maxZoom).toBe(17);
   });
+
+  it("aligns effectiveMaxZoom with tile_layer_options.maxZoom and respects lower explicit map_options.maxZoom", () => {
+    const viaTileOpts = new MapConfig({
+      x: 0.1, y: 0.1,
+      tile_layer_options: { maxZoom: 22 },
+      tile_layers: [{ url: "https://example.com/{z}/{x}/{y}.png" }],
+    });
+    expect(viaTileOpts.effectiveMaxZoom).toBe(22);
+    expect(viaTileOpts.tileLayer.options.maxZoom).toBe(22);
+    expect(viaTileOpts.tileLayers[0].options.maxZoom).toBe(22);
+
+    const capped = new MapConfig({
+      x: 0.1, y: 0.1,
+      map_options: { maxZoom: 16 },
+    });
+    expect(capped.effectiveMaxZoom).toBe(16);
+    expect(capped.tileLayer.options.maxZoom).toBe(16);
+  });
 });
 
 describe("MapConfig card_size: auto (#72)", () => {
