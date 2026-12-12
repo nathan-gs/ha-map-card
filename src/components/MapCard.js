@@ -157,7 +157,7 @@ export default class MapCard extends LitElement {
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
-                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 75 : 11}px; left: 3px; z-index: 1;'
+                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._buttonTop(0)}px; left: 3px; z-index: 1;'
                     @click=${this._fitMap}
                     tabindex="0"
                   >
@@ -166,11 +166,23 @@ export default class MapCard extends LitElement {
                   ${this._config.clusterMarkers ? html`
                     <ha-icon-button
                       label='Toggle grouping'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 115 : 51}px; left: 3px; z-index: 1;'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._buttonTop(1)}px; left: 3px; z-index: 1;'
                       @click=${this._toggleClustering}
                       tabindex="0"
                     >
                       <ha-icon icon="mdi:group"></ha-icon>
+                    </ha-icon-button>
+                  ` : ''}
+                  ${this._config.focusHistoryToggle ? html`
+                    <ha-icon-button
+                      class='focus-history-toggle'
+                      label='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
+                      title='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._buttonTop(this._config.clusterMarkers ? 2 : 1)}px; left: 3px; z-index: 1;'
+                      @click=${this._toggleFocusHistory}
+                      tabindex="0"
+                    >
+                      <ha-icon icon="${this._config.focusFollow.includeHistory ? "mdi:map-marker-path" : "mdi:map-marker-multiple"}"></ha-icon>
                     </ha-icon-button>
                   ` : ''}
                 </div>
@@ -185,8 +197,22 @@ export default class MapCard extends LitElement {
     return this._config.mapOptions?.zoomControl ?? true;
   }
 
+  // Top offset of the nth button in the stack under the zoom control (0 = Reset focus).
+  _buttonTop(index) {
+    return (this._hasZoomControl() ? 75 : 11) + index * 40;
+  }
+
   _fitMap() {
     this.initialViewRenderService?.setup();
+  }
+
+  // Switch the fit between entities only and entities plus their history,
+  // then re-fit so the change is visible straight away.
+  _toggleFocusHistory() {
+    const focusFollow = this._config.focusFollow;
+    focusFollow.includeHistory = !focusFollow.includeHistory;
+    this.requestUpdate();
+    this._fitMap();
   }
 
   _toggleClustering() {
