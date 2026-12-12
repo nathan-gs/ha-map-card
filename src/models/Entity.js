@@ -92,7 +92,9 @@ export default class Entity {
 
   /** @returns {object} */
   get state() {
-    return this.hass.formatEntityState(this.hass.states[this.id], this.currentTimelineEntry?.state.s) ?? this.hass.formatEntityState(this.hass.states[this.id]);
+    const stateObj = this.hass?.states?.[this.id];
+    if (!stateObj) return "";
+    return this.hass.formatEntityState(stateObj, this.currentTimelineEntry?.state.s) ?? this.hass.formatEntityState(stateObj);
   }
 
   /** @returns {{[key: string]: object}} */
@@ -266,7 +268,8 @@ export default class Entity {
       return this.state;
     }
     if (this.display == "attribute") {
-      return this.hass.formatEntityAttributeValue(this.hass.states[this.id], this.config.attribute);
+      const stateObj = this.hass?.states?.[this.id];
+      return stateObj ? this.hass.formatEntityAttributeValue(stateObj, this.config.attribute) : "";
     }
     const title = this.friendlyName;
     if (title.length < 5) {

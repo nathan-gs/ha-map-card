@@ -58,6 +58,30 @@ describe('EntityHistoryManager', () => {
       expect(mockOnStateChange).toHaveBeenCalledTimes(2);
     });
 
+    it('tolerates invalid/unavailable states from historyStartEntity and historyEndEntity', () => {
+      const callbacks = {};
+      entityHistoryManager.linkedEntityService.onStateChange = jest.fn((ent, cb) => {
+        callbacks[ent] = cb;
+      });
+      HaMapUtilities.getEntityHistoryDate.mockImplementation((val) => {
+        if (val === 'unavailable') throw new Error('Invalid date');
+        return new Date('2026-01-01T00:00:00Z');
+      });
+      entityHistoryManager.refreshHistory = jest.fn();
+      entityHistoryManager.entity.config.historyStartEntity = 'input_datetime.start';
+      entityHistoryManager.entity.config.historyEndEntity = 'input_datetime.end';
+
+      entityHistoryManager.setupListeners();
+
+      expect(() => callbacks['input_datetime.start']('unavailable')).not.toThrow();
+      expect(() => callbacks['input_datetime.end']('unavailable')).not.toThrow();
+      expect(entityHistoryManager.refreshHistory).not.toHaveBeenCalled();
+
+      callbacks['input_datetime.start']('2026-01-01T00:00:00Z');
+      callbacks['input_datetime.end']('2026-01-02T00:00:00Z');
+      expect(entityHistoryManager.refreshHistory).toHaveBeenCalledTimes(2);
+    });
+
     it('should not subscribe to history when history is not configured', () => {
       const spySubscribe = jest.spyOn(entityHistoryManager.historyService, 'subscribe');
       entityHistoryManager.entity.config.hasHistory = false;

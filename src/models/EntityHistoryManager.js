@@ -66,9 +66,13 @@ export default class EntityHistoryManager {
       this.linkedEntityService.onStateChange(
         this.entity.config.historyStartEntity,
         (newState) => {
-          const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyStartEntitySuffix);
-          this.setHistoryDates(date, this.currentHistoryEnd);
-          this.refreshHistory();
+          try {
+            const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyStartEntitySuffix);
+            this.setHistoryDates(date, this.currentHistoryEnd);
+            this.refreshHistory();
+          } catch (e) {
+            Logger.warn(`[EntityHistoryManager] Invalid history start state "${newState}" for ${this.entity.id}`, e);
+          }
         }
       );
     } else {
@@ -81,9 +85,13 @@ export default class EntityHistoryManager {
       this.linkedEntityService.onStateChange(
         this.entity.config.historyEndEntity,
         (newState) => {
-          const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyEndEntitySuffix);
-          this.setHistoryDates(this.currentHistoryStart, date);
-          this.refreshHistory();
+          try {
+            const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyEndEntitySuffix);
+            this.setHistoryDates(this.currentHistoryStart, date);
+            this.refreshHistory();
+          } catch (e) {
+            Logger.warn(`[EntityHistoryManager] Invalid history end state "${newState}" for ${this.entity.id}`, e);
+          }
         }
       );
     } else {

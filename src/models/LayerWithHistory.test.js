@@ -85,6 +85,50 @@ describe("LayerWithHistory", () => {
     expect(customLayer.updateLayer).toHaveBeenCalledWith(new Date('2023-10-05T12:00:00Z'));
   });
 
+  it('ignores null or invalid dates in updateLayer and unavailable linked entity states', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const layerWithHistory = new LayerWithHistory('wms', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, null);
+      expect(() => layerWithHistory.updateLayer(null)).not.toThrow();
+      expect(() => layerWithHistory.updateLayer(new Date('invalid'))).not.toThrow();
+      expect(mockMap.addLayer).not.toHaveBeenCalled();
+
+      layerWithHistory.render();
+      const cb = mockLinkedEntityService.onStateChange.mock.calls[0][1];
+      expect(() => cb('unavailable')).not.toThrow();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('swaps previous layer on once("load") and deregisters old layer', () => {
+    mockMap.removeLayer = jest.fn();
+    const layerWithHistory = new LayerWithHistory('wms', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, mockDateRangeManager);
+    const oldLayer = { id: 'old' };
+    layerWithHistory.layer = oldLayer;
+
+    layerWithHistory.updateLayer(new Date('2023-10-05T14:48:00Z'));
+    const addedLayer = mockMap.addLayer.mock.calls[0][0];
+    addedLayer.fire('load');
+
+    expect(mockMap.removeLayer).toHaveBeenCalledWith(oldLayer);
+    expect(mockUrlResolver.deregisterLayer).toHaveBeenCalledWith(oldLayer);
+    expect(mockUrlResolver.registerLayer).toHaveBeenCalledWith(addedLayer, mockConfig.url);
+    expect(layerWithHistory.layer).toBe(addedLayer);
+  });
+
+  it('warns and returns when historySource is auto without dateRangeManager or historyStart', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mockConfig.historyStart = null;
+      const layerWithHistory = new LayerWithHistory('tile', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, null);
+      expect(() => layerWithHistory.render()).not.toThrow();
+      expect(mockMap.addLayer).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('should if a historyStart entity is defined, use the LinkedEntityService', () => {
     mockConfig.historyStart = { entity: 'some_entity' };
     const layerWithHistory = new LayerWithHistory('wms', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, null);

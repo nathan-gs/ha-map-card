@@ -468,12 +468,14 @@ describe('MapCard', () => {
       expect(card.tileLayersService.setDarkMode).toHaveBeenCalledWith(true);
     });
 
-    it('cleans up baseLayer, tileLayersService, and dateRangeManager on teardown', () => {
+    it('cleans up baseLayer, tileLayersService, initialViewRenderService, and dateRangeManager on teardown', () => {
       const cleanup = jest.fn();
       const tileCleanup = jest.fn();
+      const initialViewCleanup = jest.fn();
       const dateRangeDisconnect = jest.fn();
       card.baseLayer = { cleanup };
       card.tileLayersService = { cleanup: tileCleanup };
+      card.initialViewRenderService = { cleanup: initialViewCleanup };
       card.dateRangeManager = { disconnect: dateRangeDisconnect };
       card.map = { remove: jest.fn() };
 
@@ -481,10 +483,28 @@ describe('MapCard', () => {
 
       expect(cleanup).toHaveBeenCalledTimes(1);
       expect(tileCleanup).toHaveBeenCalledTimes(1);
+      expect(initialViewCleanup).toHaveBeenCalledTimes(1);
       expect(dateRangeDisconnect).toHaveBeenCalledTimes(1);
       expect(card.dateRangeManager).toBeUndefined();
       expect(card.baseLayer).toBeUndefined();
       expect(card.map).toBeUndefined();
+    });
+
+    it('handles _fitMap, _toggleClustering, and getCardSize safely', () => {
+      expect(() => card._fitMap()).not.toThrow();
+      expect(() => card._toggleClustering()).not.toThrow();
+
+      card.initialViewRenderService = { setup: jest.fn() };
+      card.entitiesRenderService = { toggleClustering: jest.fn() };
+      card._fitMap();
+      card._toggleClustering();
+      expect(card.initialViewRenderService.setup).toHaveBeenCalledTimes(1);
+      expect(card.entitiesRenderService.toggleClustering).toHaveBeenCalledTimes(1);
+
+      card.setConfig({ entities: ['geo_location.strike'], card_size: 'auto' });
+      expect(card.getCardSize()).toBe(5);
+      card.setConfig({ entities: ['geo_location.strike'], card_size: 8 });
+      expect(card.getCardSize()).toBe(8);
     });
   });
 });

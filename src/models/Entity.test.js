@@ -554,5 +554,34 @@ describe('Entity place pill (display: pill)', () => {
       expect(entity.marker).toBe(marker);
       expect(entity.map.on).toHaveBeenCalledWith('zoomend', expect.any(Function));
     });
+
+    it('returns empty string for state and attribute display when entity is missing from hass.states', () => {
+      const stateEnt = makeEntity('state', 'home');
+      delete stateEnt.hass.states[stateEnt.id];
+      stateEnt.hass.formatEntityState = jest.fn(() => { throw new Error('should not be called'); });
+      expect(stateEnt.state).toBe('');
+
+      const attrEnt = makeEntity('marker', 'home');
+      attrEnt.config.display = 'attribute';
+      attrEnt.config.attribute = 'battery';
+      delete attrEnt.hass.states[attrEnt.id];
+      attrEnt.hass.formatEntityAttributeValue = jest.fn(() => { throw new Error('should not be called'); });
+      expect(attrEnt.title).toBe('');
+    });
+
+    it('cleans up circle and geoJson layers in cleanup()', () => {
+      const entity = makeEntity('marker', 'home');
+      const circleRemove = jest.fn();
+      const geoJsonRemove = jest.fn();
+      entity.circle = { circle: { remove: circleRemove } };
+      entity.geoJson = { geoJsonLayer: { remove: geoJsonRemove } };
+
+      entity.cleanup();
+
+      expect(circleRemove).toHaveBeenCalledTimes(1);
+      expect(entity.circle.circle).toBeNull();
+      expect(geoJsonRemove).toHaveBeenCalledTimes(1);
+      expect(entity.geoJson.geoJsonLayer).toBeNull();
+    });
   });
 });

@@ -179,11 +179,11 @@ export default class MapCard extends LitElement {
   }
 
   _fitMap() {
-    this.initialViewRenderService.setup();
+    this.initialViewRenderService?.setup();
   }
 
   _toggleClustering() {
-    this.entitiesRenderService.toggleClustering();
+    this.entitiesRenderService?.toggleClustering();
   }
 
   // Stop touchstart from bubbling out of the map container to HA's
@@ -289,6 +289,9 @@ export default class MapCard extends LitElement {
         this.hass,
         changedEntityIds
       );
+      if (this.initialViewRenderService) {
+        this.initialViewRenderService.config = newMapConfig;
+      }
 
       this.setupNeeded = false;
       return;

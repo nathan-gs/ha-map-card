@@ -137,10 +137,16 @@ export default class GeoJson {
    * @returns {string}
    */
   _createTooltipContent(properties) {
+    const escapeHtml = (val) => String(val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     // Create a simple tooltip from properties
     const entries = Object.entries(properties)
       .filter(([, value]) => value !== null && value !== undefined)
-      .map(([key, value]) => `${key}: ${value}`)
+      .map(([key, value]) => `${escapeHtml(key)}: ${escapeHtml(value)}`)
       .slice(0, 5); // Limit to first 5 properties
 
     return entries.length > 0 ? entries.join('<br>') : '';
