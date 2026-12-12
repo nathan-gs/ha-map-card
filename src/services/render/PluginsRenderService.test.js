@@ -69,7 +69,7 @@ describe('PluginsRenderService', () => {
   it('resolves HACS script tags using Array.from and warns when script is missing', async () => {
     const script = document.createElement('script');
     script.type = 'module';
-    script.src = 'http://localhost/hacsfiles/my-plugin/plugin.js';
+    script.src = 'https://localhost/hacsfiles/my-plugin/plugin.js';
     document.head.appendChild(script);
 
     try {
