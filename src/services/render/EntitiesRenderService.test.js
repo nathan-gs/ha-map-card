@@ -1,6 +1,6 @@
 import FocusFollowConfig from "../../configs/FocusFollowConfig";
 import EntitiesRenderService from "./EntitiesRenderService";
-import { LatLng, latLng } from "leaflet";
+import L, { LatLng, latLng } from "leaflet";
 import Entity from "../../models/Entity";
 import EntityConfig from "../../configs/EntityConfig";
 import HaMapUtilities from "../../util/HaMapUtilities";
@@ -631,6 +631,188 @@ describe("EntitiesRenderService", () => {
       service.setInitialView();
 
       expect(map.fitBounds).toHaveBeenCalledWith(expect.any(Object));
+    });
+  });
+
+  describe("clustering setup and toggleClustering", () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("creates a markerClusterGroup during setup when clusterMarkers is enabled", () => {
+      const fakeClusterGroup = { addLayer: jest.fn(), clearLayers: jest.fn() };
+      const clusterSpy = jest.spyOn(L, "markerClusterGroup").mockReturnValue(fakeClusterGroup);
+      const map = { addLayer: jest.fn(), on: jest.fn(), off: jest.fn() };
+      const setupSpy = jest.spyOn(Entity.prototype, "setup").mockImplementation(() => {});
+      const entityCfg = new EntityConfig({ entity: "person.alice" }, {});
+      const service = new EntitiesRenderService(
+        map, { states: {} }, new FocusFollowConfig("none"), [entityCfg], {}, {}, {}, false, true
+      );
+
+      service.setup();
+
+      expect(clusterSpy).toHaveBeenCalledWith({
+        showCoverageOnHover: false,
+        removeOutsideVisibleBounds: false,
+      });
+      expect(map.addLayer).toHaveBeenCalledWith(fakeClusterGroup);
+      expect(service.markerClusterGroup).toBe(fakeClusterGroup);
+      expect(setupSpy).toHaveBeenCalledWith(fakeClusterGroup);
+      expect(service.entities).toHaveLength(1);
+    });
+
+    it("does not create a markerClusterGroup during setup when clusterMarkers is disabled", () => {
+      const clusterSpy = jest.spyOn(L, "markerClusterGroup");
+      const map = { addLayer: jest.fn(), on: jest.fn(), off: jest.fn() };
+      const setupSpy = jest.spyOn(Entity.prototype, "setup").mockImplementation(() => {});
+      const entityCfg = new EntityConfig({ entity: "person.alice" }, {});
+      const service = new EntitiesRenderService(
+        map, { states: {} }, new FocusFollowConfig("none"), [entityCfg], {}, {}, {}, false, false
+      );
+
+      service.setup();
+
+      expect(clusterSpy).not.toHaveBeenCalled();
+      expect(map.addLayer).not.toHaveBeenCalled();
+      expect(service.markerClusterGroup).toBeUndefined();
+      expect(setupSpy).toHaveBeenCalledWith(undefined);
+    });
+
+    it("moves markers between map and markerClusterGroup on toggleClustering()", () => {
+      const fakeClusterGroup = { addLayer: jest.fn(), clearLayers: jest.fn() };
+      jest.spyOn(L, "markerClusterGroup").mockReturnValue(fakeClusterGroup);
+      const markerA = { addTo: jest.fn() };
+      const markerB = { addTo: jest.fn() };
+      const mapLayers = new Set([markerA, markerB]);
+      const map = {
+        addLayer: jest.fn((layer) => mapLayers.add(layer)),
+        removeLayer: jest.fn((layer) => mapLayers.delete(layer)),
+        hasLayer: jest.fn((layer) => mapLayers.has(layer)),
+      };
+      const service = new EntitiesRenderService(
+        map, { states: {} }, new FocusFollowConfig("none"), [], {}, {}, {}, false, false
+      );
+      service.entities = [{ marker: markerA }, { marker: markerB }, { marker: null }];
+
+      // Enable clustering
+      service.toggleClustering();
+      expect(service.clusterMarkers).toBe(true);
+      expect(service.markerClusterGroup).toBe(fakeClusterGroup);
+      expect(map.addLayer).toHaveBeenCalledWith(fakeClusterGroup);
+      expect(map.removeLayer).toHaveBeenCalledWith(markerA);
+      expect(map.removeLayer).toHaveBeenCalledWith(markerB);
+      expect(fakeClusterGroup.addLayer).toHaveBeenCalledWith(markerA);
+      expect(fakeClusterGroup.addLayer).toHaveBeenCalledWith(markerB);
+
+      // Disable clustering
+      service.toggleClustering();
+      expect(service.clusterMarkers).toBe(false);
+      expect(fakeClusterGroup.clearLayers).toHaveBeenCalledTimes(1);
+      expect(map.removeLayer).toHaveBeenCalledWith(fakeClusterGroup);
+      expect(service.markerClusterGroup).toBeNull();
+      expect(markerA.addTo).toHaveBeenCalledWith(map);
+      expect(markerB.addTo).toHaveBeenCalledWith(map);
+    });
+  });
+
+  describe("_createEntity error handling and render isolation", () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("skips unavailable entities silently when ignore_if_unavailable is true", () => {
+      jest.spyOn(Entity.prototype, "setup").mockImplementation(() => {
+        throw new Error("Entity missing");
+      });
+      const warnSpy = jest.spyOn(HaMapUtilities, "renderWarningOnMap").mockImplementation(() => {});
+      const errSpy = jest.spyOn(Logger, "error").mockImplementation(() => {});
+      const entityCfg = new EntityConfig({ entity: "person.gone", ignore_if_unavailable: true }, {});
+      const service = new EntitiesRenderService(
+        {}, { states: {} }, new FocusFollowConfig("none"), [entityCfg], {}, {}, {}, false, false
+      );
+
+      service.setup();
+
+      expect(service.entities).toEqual([]);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errSpy).not.toHaveBeenCalled();
+    });
+
+    it("continues updating remaining entities when one entity throws in render()", async () => {
+      const errSpy = jest.spyOn(Logger, "error").mockImplementation(() => {});
+      const failing = { id: "person.bad", update: jest.fn(() => { throw new Error("boom"); }) };
+      const healthy = { id: "person.good", update: jest.fn() };
+      const service = new EntitiesRenderService(
+        {}, { states: {} }, new FocusFollowConfig("none"), [], {}, {}, {}, false, false
+      );
+      service.entities = [failing, healthy];
+
+      await service.render({ states: { updated: true } });
+
+      expect(errSpy).toHaveBeenCalledWith("Entity: person.bad failed to update", expect.any(Error));
+      expect(healthy.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("follow pause listeners and cleanup", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it("pauses follow on user interaction, ignores auto-fit events, resumes after timeout, and cleans up", () => {
+      const handlers = {};
+      const map = {
+        on: jest.fn((ev, cb) => { handlers[ev] = cb; }),
+        off: jest.fn(),
+        fitBounds: jest.fn(),
+        once: jest.fn(),
+      };
+      const focusFollow = new FocusFollowConfig("contains", 5);
+      const service = new EntitiesRenderService(
+        map, { states: {} }, focusFollow, [], {}, {}, {}, false, false
+      );
+      const updateSpy = jest.spyOn(service, "updateInitialView").mockImplementation(() => {});
+
+      service.setup();
+
+      expect(map.on).toHaveBeenCalledWith("mousedown", expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith("dragstart", expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith("zoomstart", expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith("mouseup", expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith("dragend", expect.any(Function));
+      expect(map.on).toHaveBeenCalledWith("zoomend", expect.any(Function));
+
+      // Auto-fitting events are ignored
+      service._isAutoFitting = true;
+      handlers.dragstart();
+      expect(service.isFollowPaused).toBe(false);
+      handlers.dragend();
+      expect(service._followPauseTimer).toBeNull();
+
+      // User drag pauses follow, then resumes after pauseMilliseconds
+      service._isAutoFitting = false;
+      handlers.dragstart();
+      expect(service.isFollowPaused).toBe(true);
+      handlers.dragend();
+      expect(service._followPauseTimer).not.toBeNull();
+
+      jest.advanceTimersByTime(5000);
+      expect(service.isFollowPaused).toBe(false);
+      expect(service._followPauseTimer).toBeNull();
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+
+      // Cleanup removes all listeners and cancels any pending timer
+      handlers.zoomstart();
+      handlers.zoomend();
+      expect(service._followPauseTimer).not.toBeNull();
+      service.cleanup();
+      expect(service._followPauseTimer).toBeNull();
+      expect(map.off).toHaveBeenCalledTimes(6);
     });
   });
 });
