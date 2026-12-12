@@ -655,5 +655,29 @@ describe('Entity place pill (display: pill)', () => {
       };
       expect(entity.zoneState).toBeNull();
     });
+
+    it('skips map.distance() when coordinates are identical and skips title re-formatting when entity state is unchanged', () => {
+      const entity = makeEntity('state', 'home');
+      const formatSpy = jest.fn(() => 'Home');
+      entity.hass.formatEntityState = formatSpy;
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn(() => marker);
+      entity.map = { distance: jest.fn(() => 0) };
+
+      entity.setup();
+      entity._currentTitle = 'Home';
+      formatSpy.mockClear();
+
+      // First update establishes title cache; same coords skips map.distance()
+      entity.update();
+      expect(entity.map.distance).not.toHaveBeenCalled();
+      expect(formatSpy).toHaveBeenCalledTimes(1);
+
+      // Second update with identical entity state reference skips formatEntityState and map.distance()
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.other': { state: 'x' } } };
+      entity.update();
+      expect(entity.map.distance).not.toHaveBeenCalled();
+      expect(formatSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

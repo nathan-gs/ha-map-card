@@ -69,11 +69,15 @@ export default class Circle {
     if (position && !this.circle) {
       this.radiusLog();
       try {
+        const radius = this.radius;
         this.circle = new LeafletCircle(position, {
-          radius: this.radius,
+          radius,
           color: this.config.color,
           fillOpacity: this.config.fillOpacity
         });
+        this._lastLat = position.lat ?? position[0];
+        this._lastLng = position.lng ?? position[1];
+        this._lastRadius = radius;
         this.circle.addTo(this.entity.map);
       } catch (e) {
         Logger.error("[Circle]: " + this.entity.config.id + " skipped due to issue", e);
@@ -89,8 +93,18 @@ export default class Circle {
     // A Leaflet circle with a null center breaks the shared renderer on pan/zoom.
     const position = this.entity.latLng;
     if (position) {
-      this.circle.setLatLng(position);
-      this.circle.setRadius(this.radius);
+      const lat = position.lat ?? position[0];
+      const lng = position.lng ?? position[1];
+      if (lat !== this._lastLat || lng !== this._lastLng) {
+        this.circle.setLatLng(position);
+        this._lastLat = lat;
+        this._lastLng = lng;
+      }
+      const radius = this.radius;
+      if (radius !== this._lastRadius) {
+        this.circle.setRadius(radius);
+        this._lastRadius = radius;
+      }
     }
   }
 }

@@ -121,6 +121,31 @@ describe('Circle', () => {
       circle.update();
       expect(circle.circle.getRadius()).toBe(50);
     });
+
+    it('skips setLatLng and setRadius redraws when position and radius are unchanged', () => {
+      circle.setup();
+      const setLatLngSpy = jest.spyOn(circle.circle, 'setLatLng');
+      const setRadiusSpy = jest.spyOn(circle.circle, 'setRadius');
+
+      // Unchanged position and radius -> no redraw calls
+      circle.update();
+      expect(setLatLngSpy).not.toHaveBeenCalled();
+      expect(setRadiusSpy).not.toHaveBeenCalled();
+
+      // Only position changes -> only setLatLng called
+      entity.latLng = [10, 20];
+      circle.update();
+      expect(setLatLngSpy).toHaveBeenCalledTimes(1);
+      expect(setRadiusSpy).not.toHaveBeenCalled();
+
+      // Only radius changes -> only setRadius called
+      circle.config.source = 'attribute';
+      circle.config.attribute = 'gps_accuracy';
+      entity.attributes = { gps_accuracy: 99 };
+      circle.update();
+      expect(setLatLngSpy).toHaveBeenCalledTimes(1);
+      expect(setRadiusSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('radiusLog', () => {

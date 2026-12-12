@@ -215,6 +215,7 @@ export default class Entity {
   _bindDistanceTooltip() {
     if (!this.config.distanceEntity || !this.marker) return;
     this._lastDistanceText = null;
+    this._lastDistanceEntityState = null;
     this.marker.bindTooltip('', {
       permanent: true,
       direction: 'top',
@@ -419,6 +420,8 @@ export default class Entity {
     if (!this.config.distanceEntity || !this.marker) return;
     
     const entity = hass?.states?.[this.config.distanceEntity];
+    if (entity === this._lastDistanceEntityState) return;
+    this._lastDistanceEntityState = entity;
     if (entity && entity.state) {
       const distance = this.formatDistance(entity.state, this.config.distanceUnit);
       if (distance && distance !== this._lastDistanceText) {
@@ -428,7 +431,7 @@ export default class Entity {
     }
   }
 
-  async update(clusterGroup = null) {
+  update(clusterGroup = null) {
     // Entity recovered a position after being unknown/unavailable.
     if (!this.marker && !this.config.geoJsonConfig?.hideMarker && this.latLng) {
       this.marker = this.createMapMarker();
@@ -448,7 +451,23 @@ export default class Entity {
     if (this.marker) {
       // Recreate the marker when the display title changes (state/attribute
       // modes) OR when the entity enters/leaves a named place (place-pill).
-      const titleChanged = (this.display == "state" || this.display == "attribute") && this.title != this._currentTitle;
+      let titleChanged = false;
+      if (this.display == "state" || this.display == "attribute") {
+        const stateObj = this.hass?.states?.[this.id];
+        const formatFn = this.display == "state"
+          ? this.hass?.formatEntityState
+          : this.hass?.formatEntityAttributeValue;
+        if (
+          stateObj !== this._lastTitleState ||
+          this.currentTimelineEntry !== this._lastTitleTimelineEntry ||
+          formatFn !== this._lastTitleFormatFn
+        ) {
+          this._lastTitleState = stateObj;
+          this._lastTitleTimelineEntry = this.currentTimelineEntry;
+          this._lastTitleFormatFn = formatFn;
+          titleChanged = this.title != this._currentTitle;
+        }
+      }
       const placeIconChanged = this.placeIcon != this._currentPlaceIcon;
       if (titleChanged || placeIconChanged) {
         Logger.debug("[Entity] recreating marker for " + this.id + " (title/place change)");
@@ -485,6 +504,9 @@ export default class Entity {
     if (!this.marker) return;
     const newLatLng = this.latLng;
     if (!newLatLng) return;
+    if (this._lastSetLatLng && newLatLng.lat === this._lastSetLatLng.lat && newLatLng.lng === this._lastSetLatLng.lng) {
+      return;
+    }
     const threshold = this.config.positionUpdateThreshold;
     // Update position only if it has changed significantly (configurable threshold in meters)
     if (!this._lastSetLatLng || this.map.distance(this._lastSetLatLng, newLatLng) > threshold) {

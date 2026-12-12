@@ -111,6 +111,9 @@ export default class PluginsRenderService {
 
   async render(hass) {
     this.hass = hass;
+    if (this.plugins.size === 0) {
+      return;
+    }
     try {
       const renderPromises = [];
       this.plugins.forEach((pluginInstance, pluginName) => {

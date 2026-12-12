@@ -215,9 +215,12 @@ export default class EntitiesRenderService {
         if (this.hass) {
           ent.hass = this.hass;
         }
-        Promise.resolve(ent.update(this.markerClusterGroup)).catch((e) => {
-          Logger.error("Entity: " + ent.id + " failed to update", e);
-        });
+        const res = ent.update(this.markerClusterGroup);
+        if (res && typeof res.catch === 'function') {
+          res.catch((e) => {
+            Logger.error("Entity: " + ent.id + " failed to update", e);
+          });
+        }
       } catch (e) {
         Logger.error("Entity: " + ent.id + " failed to update", e);
       }
