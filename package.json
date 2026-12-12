@@ -1,6 +1,6 @@
 {
   "name": "ha-map-card",
-  "version": "1.18.3",
+  "version": "2.0.0-pre20261212-1106",
   "description": "A better Map Card for Home Assistant",
   "main": "src/index.js",
   "scripts": {
