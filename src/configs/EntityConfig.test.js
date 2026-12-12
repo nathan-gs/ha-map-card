@@ -73,4 +73,23 @@ describe("EntityConfig", () => {
       expect(make({ action: "bogus" })).toThrow('Unknown tap action "bogus"');
     });
   });
+
+  describe("zIndexOffset and history entity configs", () => {
+    it("preserves z_index_offset: 0 instead of defaulting to 1", () => {
+      const cfg = new EntityConfig({ entity: "person.a", z_index_offset: 0 }, defaults);
+      expect(cfg.zIndexOffset).toBe(0);
+    });
+
+    it("parses history_start and history_end entity configs", () => {
+      const cfg = new EntityConfig({
+        entity: "person.a",
+        history_start: { entity: "input_number.hours", suffix: "hours ago" },
+        history_end: { entity: "input_datetime.end", suffix: "" },
+      }, defaults);
+      expect(cfg.historyStartEntity).toBe("input_number.hours");
+      expect(cfg.historyStartEntitySuffix).toBe("hours ago");
+      expect(cfg.historyEndEntity).toBe("input_datetime.end");
+      expect(cfg.hasHistory).toBe(true);
+    });
+  });
 });

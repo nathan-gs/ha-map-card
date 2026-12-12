@@ -528,5 +528,31 @@ describe('Entity place pill (display: pill)', () => {
       expect(secondMarker.bindTooltip).toHaveBeenCalledTimes(1);
       expect(secondMarker.setTooltipContent).toHaveBeenLastCalledWith('400 m');
     });
+
+    it('attaches pill zoomend listener when a pill entity recovers coordinates in update()', async () => {
+      const entity = makeEntity('pill', 'home');
+      delete entity.hass.states['device_tracker.mom_location'].attributes.latitude;
+      delete entity.hass.states['device_tracker.mom_location'].attributes.longitude;
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn(() => marker);
+      entity.map = {
+        distance: jest.fn(() => 0),
+        getZoom: jest.fn(() => 10),
+        whenReady: jest.fn((cb) => cb()),
+        on: jest.fn(),
+        off: jest.fn(),
+      };
+
+      entity.setup();
+      expect(entity.marker).toBeUndefined();
+      expect(entity.map.on).not.toHaveBeenCalled();
+
+      entity.hass.states['device_tracker.mom_location'].attributes.latitude = 51.05;
+      entity.hass.states['device_tracker.mom_location'].attributes.longitude = 3.72;
+      await entity.update();
+
+      expect(entity.marker).toBe(marker);
+      expect(entity.map.on).toHaveBeenCalledWith('zoomend', expect.any(Function));
+    });
   });
 });

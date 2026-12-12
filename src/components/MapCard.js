@@ -131,7 +131,7 @@ export default class MapCard extends LitElement {
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
       this.entitiesRenderService.render(this.hass);
-      this.initialViewRenderService.render();
+      this.initialViewRenderService.render(this.hass);
 
       if (!this.hasError && this.hadError) {
         HaMapUtilities.removeWarningOnMap(this.map, "Error found, check Console");
@@ -368,6 +368,7 @@ export default class MapCard extends LitElement {
     this.tileLayersService?.cleanup?.();
     this.geoJsonRenderService?.cleanup();
     this.entitiesRenderService?.cleanup();
+    this.initialViewRenderService?.cleanup?.();
     this.baseLayer?.cleanup();
     this.baseLayer = undefined;
     this.map.remove();

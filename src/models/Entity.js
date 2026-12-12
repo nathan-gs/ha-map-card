@@ -172,32 +172,38 @@ export default class Entity {
       // Track the current place so update() can recreate the pill on zone change
       this._currentPlaceIcon = this.placeIcon;
       this._clusterGroup = clusterGroup;
-      // For `display: pill`, the offset callout + leader only show at/above
-      // pillCalloutMinZoom; recreate the marker when zoom crosses that boundary
-      // so it isn't obtrusive when zoomed out region-wide.
-      if (this.display == "pill") {
-        this._calloutActive = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
-        this._onZoomEnd = () => {
-          if (!this.marker) return;
-          const active = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
-          if (active !== this._calloutActive) {
-            this._calloutActive = active;
-            this._recreateMarker();
-          }
-        };
-        // Wait until Leaflet finishes its initial load before attaching zoomend:
-        // _resetView fires zoomend before load, and removing an unmounted marker
-        // mid-_resetView aborts load and leaves tiles and markers blank (#231).
-        this.map.whenReady(() => {
-          if (!this.marker) return;
-          this._onZoomEnd();
-          this.map.on("zoomend", this._onZoomEnd);
-        });
-      }
+      this._setupPillZoomListener();
     }
     this.historyManager.setup();
     this.circle.setup();
     this.geoJson.setup();
+  }
+
+  /**
+   * Attach zoomend listener for `display: pill` so callout toggles at `pillCalloutMinZoom`.
+   * @private
+   */
+  _setupPillZoomListener() {
+    if (this.display != "pill" || this._onZoomEnd) {
+      return;
+    }
+    this._calloutActive = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
+    this._onZoomEnd = () => {
+      if (!this.marker) return;
+      const active = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
+      if (active !== this._calloutActive) {
+        this._calloutActive = active;
+        this._recreateMarker();
+      }
+    };
+    // Wait until Leaflet finishes its initial load before attaching zoomend:
+    // _resetView fires zoomend before load, and removing an unmounted marker
+    // mid-_resetView aborts load and leaves tiles and markers blank (#231).
+    this.map.whenReady(() => {
+      if (!this.marker) return;
+      this._onZoomEnd();
+      this.map.on("zoomend", this._onZoomEnd);
+    });
   }
 
   /**
@@ -404,6 +410,7 @@ export default class Entity {
       this._lastSetLatLng = this.latLng;
       this._currentPlaceIcon = this.placeIcon;
       this._clusterGroup = clusterGroup;
+      this._setupPillZoomListener();
     }
 
     // Only update marker if it exists (not hidden by GeoJSON config)

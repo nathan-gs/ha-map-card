@@ -141,7 +141,7 @@ export default class EntityConfig {
     this.tapAction = (typeof config.tap_action == 'object') ? this.parseAction(config.tap_action) : { action: 'more-info' };
 
     this.focusOnFit = config.focus_on_fit ?? true;
-    this.zIndexOffset = config.z_index_offset ? config.z_index_offset : 1;
+    this.zIndexOffset = config.z_index_offset ?? 1;
 
     this.useBaseEntityOnly = config.use_base_entity_only ?? false;
     this.positionUpdateThreshold = config.position_update_threshold ?? 10;
