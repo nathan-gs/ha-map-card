@@ -64,4 +64,17 @@ describe("HaDateRangeService", () => {
 
     expect(Logger.error).toHaveBeenCalledWith(expect.stringContaining("energy-date-selection"));
   });
+
+  it("stops polling when disconnected before collection appears", () => {
+    const subscribe = jest.fn();
+    const hass = { connection: {} };
+    const service = new HaDateRangeService(hass);
+
+    service.disconnect();
+    hass.connection._energy = { subscribe };
+    jest.advanceTimersByTime(10200);
+
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(Logger.error).not.toHaveBeenCalled();
+  });
 });

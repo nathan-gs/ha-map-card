@@ -37,4 +37,27 @@ describe("HaLinkedEntityService", () => {
     expect(service.connections).toEqual({});
     expect(service.listeners).toEqual({});
   });
+
+  it("ignores partial change messages without '+' or state without crashing", () => {
+    let onMessage;
+    const hass = {
+      connection: {
+        subscribeMessage: jest.fn((cb) => {
+          onMessage = cb;
+          return Promise.resolve(() => {});
+        }),
+      },
+    };
+    const service = new HaLinkedEntityService(hass);
+    const cb = jest.fn();
+    service.onStateChange("sensor.test", cb);
+
+    expect(() => onMessage({ c: { "sensor.test": { "-": ["attr"] } } })).not.toThrow();
+    expect(() => onMessage({ c: { "sensor.other": { "+": { s: "1" } } } })).not.toThrow();
+    expect(() => onMessage({ a: {} })).not.toThrow();
+    expect(cb).not.toHaveBeenCalled();
+
+    onMessage({ c: { "sensor.test": { "+": { s: "0" } } } });
+    expect(cb).toHaveBeenCalledWith(0);
+  });
 });

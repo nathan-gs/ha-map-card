@@ -17,8 +17,8 @@ describe('Entity class', () => {
       id: 'test-entity',
       display: 'state',
       circleConfig: {},
-      fixedX: 0,
-      fixedY: 0,
+      fixedX: undefined,
+      fixedY: undefined,
       fallbackX: 1,
       fallbackY: 1,
       color: 'red',
@@ -162,6 +162,30 @@ describe('Entity class', () => {
       
       expect(result.lat).toBe(10);
       expect(result.lng).toBe(20);
+    });
+
+    it('supports 0 latitude/longitude for fixed, live, device_tracker, and fallback coordinates', () => {
+      entityConfig.fixedX = 0;
+      entityConfig.fixedY = 0;
+      const fixedEnt = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      expect(fixedEnt.latLng).toEqual({ lat: 0, lng: 0 });
+
+      entityConfig.fixedX = undefined;
+      entityConfig.fixedY = undefined;
+      hass.states['test-entity'].attributes = { latitude: 0, longitude: 51.5 };
+      const liveEnt = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      expect(liveEnt.latLng).toEqual({ lat: 0, lng: 51.5 });
+
+      hass.states['test-entity'].attributes = { device_trackers: ['dt.zero'] };
+      hass.states['dt.zero'] = { attributes: { latitude: 51.5, longitude: 0 } };
+      const dtEnt = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      expect(dtEnt.latLng).toEqual({ lat: 51.5, lng: 0 });
+
+      hass.states['test-entity'].attributes = {};
+      entityConfig.fallbackX = 0;
+      entityConfig.fallbackY = 0;
+      const fbEnt = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      expect(fbEnt.latLng).toEqual({ lat: 0, lng: 0 });
     });
   
     it('returns state attributes when fixed coordinates are not set', () => {
@@ -364,6 +388,7 @@ describe('Entity place pill (display: pill)', () => {
 
   it('forwards updated hass to the live marker element on Entity.update() for badges (#196)', async () => {
     const entity = makeEntity('marker', 'home');
+    entity.config.badge = { entity: 'sensor.battery' };
     entity.marker = { setLatLng: jest.fn() };
     entity._markerEl = { hass: entity.hass };
     entity._lastSetLatLng = new L.LatLng(1, 2);
@@ -461,9 +486,198 @@ describe('Entity place pill (display: pill)', () => {
       entity.hass.formatEntityState = jest.fn(() => 'Work');
       await entity.update(clusterGroup);
 
-      expect(firstMarker.remove).toHaveBeenCalledTimes(1);
+      expect(clusterGroup.removeLayer).toHaveBeenCalledWith(firstMarker);
       expect(clusterGroup.addLayer).toHaveBeenCalledWith(secondMarker);
       expect(entity.marker).toBe(secondMarker);
+    });
+
+    it('formats 0 meters and updates/preserves distance tooltip across update() and recreation', async () => {
+      const entity = makeEntity('state', 'home');
+      entity.config.distanceEntity = 'sensor.distance';
+      entity.config.distanceUnit = 'km';
+      entity.hass.states['sensor.distance'] = { state: '0' };
+      entity.hass.formatEntityState = jest.fn(() => 'Home');
+
+      expect(entity.formatDistance(0, 'km')).toBe('0 m');
+      expect(entity.formatDistance(0, 'mi')).toBe('0 ft');
+      expect(entity.formatDistance(1500, 'km')).toBe('1.5 km');
+      expect(entity.formatDistance(1609.344, 'mi')).toBe('1.0 mi');
+      expect(entity.formatDistance('', 'km')).toBe('');
+      expect(entity.formatDistance(null, 'km')).toBe('');
+
+      const firstMarker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn(), setTooltipContent: jest.fn() };
+      const secondMarker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn(), setTooltipContent: jest.fn() };
+      entity.createMapMarker = jest.fn()
+        .mockReturnValueOnce(firstMarker)
+        .mockReturnValueOnce(secondMarker);
+      entity.map = { distance: jest.fn(() => 0) };
+
+      entity.setup();
+      entity._currentTitle = 'Home';
+      expect(firstMarker.bindTooltip).toHaveBeenCalledTimes(1);
+      expect(firstMarker.setTooltipContent).toHaveBeenCalledWith('0 m');
+
+      // Distance changes without marker recreation
+      entity.hass.states['sensor.distance'] = { state: '2500' };
+      await entity.update();
+      expect(firstMarker.setTooltipContent).toHaveBeenLastCalledWith('2.5 km');
+
+      // Marker recreated on title change still has distance tooltip bound & updated
+      entity.hass.formatEntityState = jest.fn(() => 'Work');
+      entity.hass.states['sensor.distance'] = { state: '400' };
+      await entity.update();
+      expect(secondMarker.bindTooltip).toHaveBeenCalledTimes(1);
+      expect(secondMarker.setTooltipContent).toHaveBeenLastCalledWith('400 m');
+    });
+
+    it('attaches pill zoomend listener when a pill entity recovers coordinates in update()', async () => {
+      const entity = makeEntity('pill', 'home');
+      delete entity.hass.states['device_tracker.mom_location'].attributes.latitude;
+      delete entity.hass.states['device_tracker.mom_location'].attributes.longitude;
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn(() => marker);
+      entity.map = {
+        distance: jest.fn(() => 0),
+        getZoom: jest.fn(() => 10),
+        whenReady: jest.fn((cb) => cb()),
+        on: jest.fn(),
+        off: jest.fn(),
+      };
+
+      entity.setup();
+      expect(entity.marker).toBeUndefined();
+      expect(entity.map.on).not.toHaveBeenCalled();
+
+      entity.hass.states['device_tracker.mom_location'].attributes.latitude = 51.05;
+      entity.hass.states['device_tracker.mom_location'].attributes.longitude = 3.72;
+      await entity.update();
+
+      expect(entity.marker).toBe(marker);
+      expect(entity.map.on).toHaveBeenCalledWith('zoomend', expect.any(Function));
+    });
+
+    it('returns empty string for state and attribute display when entity is missing from hass.states', () => {
+      const stateEnt = makeEntity('state', 'home');
+      delete stateEnt.hass.states[stateEnt.id];
+      stateEnt.hass.formatEntityState = jest.fn(() => { throw new Error('should not be called'); });
+      expect(stateEnt.state).toBe('');
+
+      const attrEnt = makeEntity('marker', 'home');
+      attrEnt.config.display = 'attribute';
+      attrEnt.config.attribute = 'battery';
+      delete attrEnt.hass.states[attrEnt.id];
+      attrEnt.hass.formatEntityAttributeValue = jest.fn(() => { throw new Error('should not be called'); });
+      expect(attrEnt.title).toBe('');
+    });
+
+    it('cleans up circle and geoJson layers in cleanup()', () => {
+      const entity = makeEntity('marker', 'home');
+      const circleRemove = jest.fn();
+      const geoJsonRemove = jest.fn();
+      entity.circle = { circle: { remove: circleRemove } };
+      entity.geoJson = { geoJsonLayer: { remove: geoJsonRemove } };
+
+      entity.cleanup();
+
+      expect(circleRemove).toHaveBeenCalledTimes(1);
+      expect(entity.circle.circle).toBeNull();
+      expect(geoJsonRemove).toHaveBeenCalledTimes(1);
+      expect(entity.geoJson.geoJsonLayer).toBeNull();
+    });
+
+    it('skips redundant _markerEl.hass writes, distance tooltip DOM writes, and zoneState scans on unrelated hass ticks', async () => {
+      const entity = makeEntity('marker', 'home');
+      entity.config.distanceEntity = 'sensor.distance';
+      entity.config.distanceUnit = 'km';
+      entity.hass.states['sensor.distance'] = { state: '1500' };
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn(), setTooltipContent: jest.fn() };
+      const markerEl = {};
+      const hassSetter = jest.fn();
+      Object.defineProperty(markerEl, 'hass', { set: hassSetter, get: () => entity.hass, configurable: true });
+      entity.createMapMarker = jest.fn(() => {
+        entity._markerEl = markerEl;
+        return marker;
+      });
+      entity.map = { distance: jest.fn(() => 0) };
+
+      entity.setup();
+      expect(marker.setTooltipContent).toHaveBeenCalledTimes(1);
+
+      // Unrelated hass replacement: no badge -> no _markerEl.hass write; same distance -> no setTooltipContent
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.other': { state: '1' } } };
+      await entity.update();
+      expect(hassSetter).not.toHaveBeenCalled();
+      expect(marker.setTooltipContent).toHaveBeenCalledTimes(1);
+
+      // With a badge: only updates _markerEl.hass when badge entity state changes
+      entity.config.badge = { entity: 'sensor.batt' };
+      entity.hass.states['sensor.batt'] = { state: '80' };
+      await entity.update();
+      expect(hassSetter).toHaveBeenCalledTimes(1);
+
+      // Same badge state object on next unrelated tick -> no redundant write
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.other': { state: '2' } } };
+      await entity.update();
+      expect(hassSetter).toHaveBeenCalledTimes(1);
+
+      // New badge state object -> updates _markerEl.hass
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.batt': { state: '79' } } };
+      await entity.update();
+      expect(hassSetter).toHaveBeenCalledTimes(2);
+    });
+
+    it('caches zoneState across unrelated hass updates and updates when entity changes zone', () => {
+      const entity = makeEntity('pill', 'Extended Family');
+      const first = entity.zoneState;
+      expect(first).toBe(entity.hass.states['zone.extended_family']);
+
+      // Replace hass with same zone object reference -> hits fast path
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.unrelated': { state: 'x' } } };
+      expect(entity.zoneState).toBe(first);
+
+      // Entity moves to home -> updates cache
+      entity.hass = {
+        ...entity.hass,
+        states: {
+          ...entity.hass.states,
+          [entity.id]: { ...entity.hass.states[entity.id], state: 'home' },
+        },
+      };
+      expect(entity.zoneState).toBe(entity.hass.states['zone.home']);
+
+      // Entity leaves zone -> clears cache and returns null
+      entity.hass = {
+        ...entity.hass,
+        states: {
+          ...entity.hass.states,
+          [entity.id]: { ...entity.hass.states[entity.id], state: 'not_home' },
+        },
+      };
+      expect(entity.zoneState).toBeNull();
+    });
+
+    it('skips map.distance() when coordinates are identical and skips title re-formatting when entity state is unchanged', () => {
+      const entity = makeEntity('state', 'home');
+      const formatSpy = jest.fn(() => 'Home');
+      entity.hass.formatEntityState = formatSpy;
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn(() => marker);
+      entity.map = { distance: jest.fn(() => 0) };
+
+      entity.setup();
+      entity._currentTitle = 'Home';
+      formatSpy.mockClear();
+
+      // First update establishes title cache; same coords skips map.distance()
+      entity.update();
+      expect(entity.map.distance).not.toHaveBeenCalled();
+      expect(formatSpy).toHaveBeenCalledTimes(1);
+
+      // Second update with identical entity state reference skips formatEntityState and map.distance()
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.other': { state: 'x' } } };
+      entity.update();
+      expect(entity.map.distance).not.toHaveBeenCalled();
+      expect(formatSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

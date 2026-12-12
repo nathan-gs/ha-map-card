@@ -66,9 +66,13 @@ export default class EntityHistoryManager {
       this.linkedEntityService.onStateChange(
         this.entity.config.historyStartEntity,
         (newState) => {
-          const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyStartEntitySuffix);
-          this.setHistoryDates(date, this.currentHistoryEnd);
-          this.refreshHistory();
+          try {
+            const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyStartEntitySuffix);
+            this.setHistoryDates(date, this.currentHistoryEnd);
+            this.refreshHistory();
+          } catch (e) {
+            Logger.warn(`[EntityHistoryManager] Invalid history start state "${newState}" for ${this.entity.id}`, e);
+          }
         }
       );
     } else {
@@ -81,9 +85,13 @@ export default class EntityHistoryManager {
       this.linkedEntityService.onStateChange(
         this.entity.config.historyEndEntity,
         (newState) => {
-          const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyEndEntitySuffix);
-          this.setHistoryDates(this.currentHistoryStart, date);
-          this.refreshHistory();
+          try {
+            const date = HaMapUtilities.getEntityHistoryDate(newState, this.entity.config.historyEndEntitySuffix);
+            this.setHistoryDates(this.currentHistoryStart, date);
+            this.refreshHistory();
+          } catch (e) {
+            Logger.warn(`[EntityHistoryManager] Invalid history end state "${newState}" for ${this.entity.id}`, e);
+          }
         }
       );
     } else {
@@ -151,7 +159,7 @@ export default class EntityHistoryManager {
   
 
   update() {
-    if(!this.hasHistory) {
+    if(!this.hasHistory || !this.historyLayerGroup) {
       return;
     }
     if (HaMapUtilities.isZooming(this.entity.map)) {
@@ -165,6 +173,11 @@ export default class EntityHistoryManager {
   }
 
   cleanup() {
+    if (this._updateTimeout) {
+      clearTimeout(this._updateTimeout);
+      this._updateTimeout = null;
+    }
+    this.entity.map?.off?.("zoomend", this.update, this);
     this.historyService.unsubscribeEntity(this.entity.id);
 
     if (this.historyLayerGroup) {

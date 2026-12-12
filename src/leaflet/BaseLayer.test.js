@@ -3,6 +3,7 @@ import VectorStyleConfig from "../configs/VectorStyleConfig.js";
 import TileLayerConfig from "../configs/TileLayerConfig.js";
 import {
   CONTEXT_RESTORE_GRACE,
+  MAX_WEBGL_CONTEXTS,
   createBaseLayer,
   loadStyle,
   resetWebGL2SupportCache,
@@ -142,13 +143,29 @@ describe("BaseLayer", () => {
   });
 
   describe("supportsWebGL2", () => {
-    it("caches positive probe and releases the temporary WebGL context", () => {
+    it("caches positive probe without calling WEBGL_lose_context", () => {
       const { spy, loseContext } = mockWebGL2(true);
 
       expect(supportsWebGL2()).toBe(true);
       expect(supportsWebGL2()).toBe(true);
       expect(spy).toHaveBeenCalledTimes(1);
-      expect(loseContext).toHaveBeenCalledTimes(1);
+      expect(loseContext).not.toHaveBeenCalled();
+    });
+
+    it("returns true immediately when WebGL2RenderingContext is defined without probing canvas", () => {
+      const { spy } = mockWebGL2(false);
+      const orig = globalThis.WebGL2RenderingContext;
+      globalThis.WebGL2RenderingContext = function WebGL2RenderingContext() {};
+      try {
+        expect(supportsWebGL2()).toBe(true);
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        if (orig === undefined) {
+          delete globalThis.WebGL2RenderingContext;
+        } else {
+          globalThis.WebGL2RenderingContext = orig;
+        }
+      }
     });
 
     it("returns false when WebGL2 context is unavailable", () => {
@@ -238,6 +255,23 @@ describe("BaseLayer", () => {
 
       expect(globalThis.fetch).not.toHaveBeenCalled();
       expect(style.sprite).toBe(`${location.origin}/local/sprites/custom`);
+    });
+
+    it("caches fetched style JSON by resolved URL across calls and bypasses when requested", async () => {
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => clone(SAMPLE_LIGHT_STYLE),
+      });
+
+      const [first, second] = await Promise.all([
+        loadStyle("/static/map/light.json"),
+        loadStyle("/static/map/light.json"),
+      ]);
+      expect(first).toBe(second);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+      await loadStyle("/static/map/light.json", undefined, { bypassCache: true });
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -635,10 +669,9 @@ describe("BaseLayer", () => {
       });
       await handle.ready;
 
-      // Toggle dark (slow) then back to light (fast): slow dark must be ignored
+      // Toggle dark (slow) then back to light (served from cache): slow dark must be ignored
       handle.setDarkMode(true);
       handle.setDarkMode(false);
-      pending[1].resolve({ ok: true, json: async () => clone(SAMPLE_LIGHT_STYLE) });
       await new Promise((r) => setTimeout(r, 0));
       pending[0].resolve({ ok: true, json: async () => clone(SAMPLE_DARK_STYLE) });
       await new Promise((r) => setTimeout(r, 0));
@@ -648,17 +681,28 @@ describe("BaseLayer", () => {
         expect.objectContaining({ layers: SAMPLE_LIGHT_STYLE.layers })
       );
 
-      // Failed toggle to dark rolls back requestedDarkMode so retrying dark works
-      handle.setDarkMode(true);
-      pending[2].reject(new Error("offline"));
+      // Failed toggle to an uncached dark style rolls back requestedDarkMode so retrying dark works
+      const glLayer2 = createMockGlLayer();
+      const handle2 = createBaseLayer({
+        map: createMockMap(),
+        vectorStyle: new VectorStyleConfig({ light: "/static/map/light.json", dark: "/static/map/dark-retry.json" }),
+        tileLayer: defaultTileLayer,
+        urlResolver: createMockUrlResolver(),
+        darkMode: false,
+        createVectorLayerFn: () => glLayer2,
+      });
+      await handle2.ready;
+
+      handle2.setDarkMode(true);
+      pending[1].reject(new Error("offline"));
       await new Promise((r) => setTimeout(r, 0));
 
-      handle.setDarkMode(true);
-      pending[3].resolve({ ok: true, json: async () => clone(SAMPLE_DARK_STYLE) });
+      handle2.setDarkMode(true);
+      pending[2].resolve({ ok: true, json: async () => clone(SAMPLE_DARK_STYLE) });
       await new Promise((r) => setTimeout(r, 0));
 
-      expect(glLayer._glMap.setStyle).toHaveBeenCalledTimes(2);
-      expect(glLayer._glMap.setStyle).toHaveBeenLastCalledWith(
+      expect(glLayer2._glMap.setStyle).toHaveBeenCalledTimes(1);
+      expect(glLayer2._glMap.setStyle).toHaveBeenLastCalledWith(
         expect.objectContaining({ layers: SAMPLE_DARK_STYLE.layers })
       );
     });
@@ -808,6 +852,118 @@ describe("BaseLayer", () => {
     it("rejects invalid non-string, non-object style inputs in loadStyle", async () => {
       await expect(loadStyle(null)).rejects.toThrow("Invalid vector style");
       await expect(loadStyle(42)).rejects.toThrow("Invalid vector style");
+    });
+
+    it("caps active WebGL contexts at MAX_WEBGL_CONTEXTS and falls back cleanly to raster tiles", async () => {
+      mockWebGL2(true);
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => clone(SAMPLE_LIGHT_STYLE),
+      });
+
+      const handles = [];
+      const maps = [];
+      const createVectorLayerFn = jest.fn(() => createMockGlLayer());
+
+      for (let i = 0; i < MAX_WEBGL_CONTEXTS + 2; i++) {
+        const map = createMockMap();
+        maps.push(map);
+        const handle = createBaseLayer({
+          map,
+          vectorStyle: new VectorStyleConfig("ha"),
+          tileLayer: defaultTileLayer,
+          urlResolver: createMockUrlResolver(),
+          createVectorLayerFn,
+        });
+        await handle.ready;
+        handles.push(handle);
+      }
+
+      expect(createVectorLayerFn).toHaveBeenCalledTimes(MAX_WEBGL_CONTEXTS);
+      // Overflow cards fall back to raster tiles immediately
+      expect(maps[MAX_WEBGL_CONTEXTS].addLayer).toHaveBeenCalledTimes(1);
+      expect(maps[MAX_WEBGL_CONTEXTS + 1].addLayer).toHaveBeenCalledTimes(1);
+
+      // Cleaning up an active card frees a slot for a new vector card
+      handles[0].cleanup();
+      const extraMap = createMockMap();
+      const extraHandle = createBaseLayer({
+        map: extraMap,
+        vectorStyle: new VectorStyleConfig("ha"),
+        tileLayer: defaultTileLayer,
+        urlResolver: createMockUrlResolver(),
+        createVectorLayerFn,
+      });
+      await extraHandle.ready;
+      expect(createVectorLayerFn).toHaveBeenCalledTimes(MAX_WEBGL_CONTEXTS + 1);
+      expect(extraMap.addLayer).not.toHaveBeenCalled();
+    });
+
+    it("evicts off-screen WebGL layers when at capacity and re-mounts them when scrolled back into view", async () => {
+      mockWebGL2(true);
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => clone(SAMPLE_LIGHT_STYLE),
+      });
+
+      const origIO = globalThis.IntersectionObserver;
+      const observers = [];
+      globalThis.IntersectionObserver = jest.fn((cb) => {
+        const inst = { cb, observe: jest.fn(), disconnect: jest.fn() };
+        observers.push(inst);
+        return inst;
+      });
+
+      try {
+        const glLayers = [];
+        const createVectorLayerFn = jest.fn(() => {
+          const gl = createMockGlLayer();
+          glLayers.push(gl);
+          return gl;
+        });
+
+        for (let i = 0; i < MAX_WEBGL_CONTEXTS; i++) {
+          const container = document.createElement("div");
+          const map = createMockMap();
+          map.getContainer = () => container;
+          const handle = createBaseLayer({
+            map,
+            vectorStyle: new VectorStyleConfig("ha"),
+            tileLayer: defaultTileLayer,
+            urlResolver: createMockUrlResolver(),
+            createVectorLayerFn,
+          });
+          await handle.ready;
+        }
+
+        // Scroll card #0 off-screen
+        observers[0].cb([{ isIntersecting: false }]);
+
+        // Mounting a new visible card evicts card #0 cleanly instead of falling back to raster
+        const nextMap = createMockMap();
+        nextMap.getContainer = () => document.createElement("div");
+        const nextHandle = createBaseLayer({
+          map: nextMap,
+          vectorStyle: new VectorStyleConfig("ha"),
+          tileLayer: defaultTileLayer,
+          urlResolver: createMockUrlResolver(),
+          createVectorLayerFn,
+        });
+        await nextHandle.ready;
+
+        expect(glLayers[0].remove).toHaveBeenCalledTimes(1);
+        expect(createVectorLayerFn).toHaveBeenCalledTimes(MAX_WEBGL_CONTEXTS + 1);
+        expect(nextMap.addLayer).not.toHaveBeenCalled();
+
+        // Scroll card #1 off-screen and card #0 back into view -> card #0 re-mounts vector
+        observers[1].cb([{ isIntersecting: false }]);
+        observers[0].cb([{ isIntersecting: true }]);
+
+        expect(glLayers[1].remove).toHaveBeenCalledTimes(1);
+        expect(createVectorLayerFn).toHaveBeenCalledTimes(MAX_WEBGL_CONTEXTS + 2);
+      } finally {
+        globalThis.IntersectionObserver = origIO;
+      }
     });
   });
 });

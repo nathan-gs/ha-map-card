@@ -77,4 +77,76 @@ describe("MapCardEntityMarker pill rendering (#229)", () => {
 
     expect(rendered).toContain("transform:rotate(135deg)");
   });
+
+  it("renders callout SVG leader line when placeIcon and callout='true'", () => {
+    const marker = new MapCardEntityMarker();
+    marker.placeIcon = "mdi:briefcase";
+    marker.title = "AL";
+    marker.color = "blue";
+    marker.size = 48;
+    marker.callout = "true";
+
+    const rendered = marker.render();
+
+    expect(rendered).toContain("pill-leader");
+    expect(rendered).toContain("<line");
+    expect(rendered).toContain("<circle");
+  });
+
+  it("renders picture with and without label overlay, prefix/suffix, and badge", () => {
+    const marker = new MapCardEntityMarker();
+    marker.picture = "/local/car.png";
+    marker.title = "Car";
+    marker.label = "My Car";
+    marker.prefix = "~";
+    marker.suffix = "km";
+    marker.size = 48;
+    marker.color = "red";
+    marker.badge = { display: "label", label: "!" };
+
+    const rendered = marker.render();
+    expect(rendered).toContain("picture-label");
+    expect(rendered).toContain("My Car".slice(0, 0) + "Car");
+    expect(rendered).toContain("map-card-entity-badge");
+
+    marker.label = "";
+    marker.prefix = "";
+    marker.suffix = "";
+    marker.badge = null;
+    const noOverlay = marker.render();
+    expect(noOverlay).not.toContain("picture-label");
+    expect(noOverlay).not.toContain("map-card-entity-badge");
+  });
+
+  it("renders plain title or prefix/suffix when neither picture nor icon is set", () => {
+    const marker = new MapCardEntityMarker();
+    marker.title = "AL";
+    marker.size = 48;
+    expect(marker._inner()).toBe("AL");
+
+    marker.prefix = ">";
+    marker.suffix = "m";
+    const withAffixes = marker._inner();
+    expect(withAffixes).toContain("prefix");
+    expect(withAffixes).toContain("suffix");
+  });
+
+  it("dispatches hass-action on _badgeTap when entityId is set", () => {
+    const marker = new MapCardEntityMarker();
+    marker.entityId = "person.alice";
+    marker.tapAction = { action: "more-info" };
+    marker.dispatchEvent = jest.fn();
+
+    const ev = { stopPropagation: jest.fn() };
+    marker._badgeTap(ev);
+
+    expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(marker.dispatchEvent).toHaveBeenCalledTimes(1);
+    const dispatched = marker.dispatchEvent.mock.calls[0][0];
+    expect(dispatched.type).toBe("hass-action");
+    expect(dispatched.detail).toEqual({
+      config: { entity: "person.alice", tap_action: { action: "more-info" } },
+      action: "tap",
+    });
+  });
 });

@@ -121,5 +121,54 @@ describe('Circle', () => {
       circle.update();
       expect(circle.circle.getRadius()).toBe(50);
     });
+
+    it('skips setLatLng and setRadius redraws when position and radius are unchanged', () => {
+      circle.setup();
+      const setLatLngSpy = jest.spyOn(circle.circle, 'setLatLng');
+      const setRadiusSpy = jest.spyOn(circle.circle, 'setRadius');
+
+      // Unchanged position and radius -> no redraw calls
+      circle.update();
+      expect(setLatLngSpy).not.toHaveBeenCalled();
+      expect(setRadiusSpy).not.toHaveBeenCalled();
+
+      // Only position changes -> only setLatLng called
+      entity.latLng = [10, 20];
+      circle.update();
+      expect(setLatLngSpy).toHaveBeenCalledTimes(1);
+      expect(setRadiusSpy).not.toHaveBeenCalled();
+
+      // Only radius changes -> only setRadius called
+      circle.config.source = 'attribute';
+      circle.config.attribute = 'gps_accuracy';
+      entity.attributes = { gps_accuracy: 99 };
+      circle.update();
+      expect(setLatLngSpy).toHaveBeenCalledTimes(1);
+      expect(setRadiusSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('radiusLog', () => {
+    it('logs only the matching radius source when debug is enabled', () => {
+      circle.config.source = "config";
+      Logger.debug.mockClear();
+      circle.radiusLog();
+      expect(Logger.debug).toHaveBeenCalledTimes(1);
+      expect(Logger.debug).toHaveBeenCalledWith(expect.stringContaining("using config"));
+
+      circle.config.source = "auto";
+      entity.attributes = { gps_accuracy: 25, radius: 100 };
+      Logger.debug.mockClear();
+      circle.radiusLog();
+      expect(Logger.debug).toHaveBeenCalledTimes(1);
+      expect(Logger.debug).toHaveBeenCalledWith(expect.stringContaining("gps_accuracy"));
+
+      entity.attributes = {};
+      circle.config.radius = 0;
+      Logger.debug.mockClear();
+      circle.radiusLog();
+      expect(Logger.debug).toHaveBeenCalledTimes(1);
+      expect(Logger.debug).toHaveBeenCalledWith(expect.stringContaining("falling back to 0"));
+    });
   });
 });

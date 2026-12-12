@@ -29,5 +29,78 @@ describe("HaHistoryService", () => {
       expect(hass.states["person.a"].attributes.device_trackers).toEqual(["device_tracker.a"]);
       expect(hass.connection.subscribeMessage.mock.calls[1][1].entity_ids).toEqual(["device_tracker.a", "person.a"]);
     });
+
+    it("tracks only base entity when useBaseEntityOnly is true and forwards end_time", () => {
+      const hass = makeHass();
+      const start = new Date("2026-01-01T00:00:00Z");
+      const end = new Date("2026-01-02T00:00:00Z");
+      new HaHistoryService(hass).subscribe("person.a", start, end, () => {}, true);
+
+      expect(hass.connection.subscribeMessage.mock.calls[0][1]).toMatchObject({
+        entity_ids: ["person.a"],
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+      });
+    });
+
+    it("rejects invalid start date without subscribing", () => {
+      const hass = makeHass();
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      new HaHistoryService(hass).subscribe("person.a", new Date("invalid"), undefined, () => {}, false);
+      expect(hass.connection.subscribeMessage).not.toHaveBeenCalled();
+    });
+
+    it("accepts 0 latitude/longitude and tolerates missing state.a or message.states", () => {
+      let onMessage;
+      const hass = {
+        states: { "person.a": { attributes: {} } },
+        connection: {
+          subscribeMessage: jest.fn((cb) => {
+            onMessage = cb;
+            return Promise.resolve(() => {});
+          }),
+        },
+      };
+      jest.spyOn(console, "warn").mockImplementation(() => {});
+      const received = [];
+      new HaHistoryService(hass).subscribe("person.a", new Date(), undefined, (entry) => received.push(entry), true);
+
+      onMessage({});
+      onMessage({
+        states: {
+          "person.a": [
+            { lu: 1700000000, a: { latitude: 0, longitude: 0 } },
+            { lu: 1700000001 },
+          ],
+        },
+      });
+
+      expect(received).toHaveLength(1);
+      expect(received[0].latitude).toBe(0);
+      expect(received[0].longitude).toBe(0);
+    });
+
+    it("unsubscribes all entities on unsubscribe() and clears connection on rejection", async () => {
+      const unsub = jest.fn();
+      const hass = {
+        states: { "person.a": { attributes: {} }, "person.b": { attributes: {} } },
+        connection: {
+          subscribeMessage: jest.fn()
+            .mockReturnValueOnce(Promise.resolve(unsub))
+            .mockReturnValueOnce(Promise.reject(new Error("rejected"))),
+        },
+      };
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      const service = new HaHistoryService(hass);
+      service.subscribe("person.a", new Date(), undefined, () => {}, true);
+      service.subscribe("person.b", new Date(), undefined, () => {}, true);
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(service.connection["person.b"]).toBeUndefined();
+
+      service.unsubscribe();
+      await Promise.resolve();
+      expect(unsub).toHaveBeenCalledTimes(1);
+    });
   });
 });

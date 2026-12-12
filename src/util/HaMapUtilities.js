@@ -13,11 +13,11 @@ export default class HaMapUtilities {
       return null;
     } else if (relativeTimePattern.test(inputStr)) {  
       // Split the input string into parts  
-      var parts = inputStr.split(' ');  
+      var parts = inputStr.trim().split(/\s+/);  
 
       // Get the number and the unit of time  
       var num = parseInt(parts[0]);  
-      var unit = parts[1];  
+      var unit = parts[1].toLowerCase();  
 
       // Create a new Date object for the current time  
       const date = new Date();  
@@ -99,18 +99,18 @@ export default class HaMapUtilities {
   // multiple lat/lng sources to be used. This method will call down through these looking for a
   // lat/lng value if none is defined on the parent entity.
   static getEntityLatLng(entityId, states) {
-    let entity = states[entityId];
+    let entity = states?.[entityId];
 
     // Do we have Lng/Lat directly?
-    if (entity.attributes.latitude && entity.attributes.longitude) {
+    if (entity?.attributes?.latitude != null && entity?.attributes?.longitude != null) {
         return [entity.attributes.latitude, entity.attributes.longitude];
     }
 
     // If any, see if we can get a lng/lat from one instead
-    let subTrackerIds = states[entityId]?.attributes?.device_trackers ?? []
+    let subTrackerIds = states?.[entityId]?.attributes?.device_trackers ?? []
     for(let t=0; t<subTrackerIds.length; t++) {
       entity = states[subTrackerIds[t]];
-      if (entity.attributes.latitude && entity.attributes.longitude) {
+      if (entity?.attributes?.latitude != null && entity?.attributes?.longitude != null) {
           return [entity.attributes.latitude, entity.attributes.longitude];
       }
     }

@@ -12,6 +12,7 @@ import TileLayersService from '../services/render/TileLayersRenderService.js';
 import EntitiesRenderService from '../services/render/EntitiesRenderService.js';
 import InitialViewRenderService from '../services/render/InitialViewRenderService.js';
 import { createBaseLayer, MAP_MIN_ZOOM, MAP_MAX_ZOOM } from '../leaflet/BaseLayer.js';
+import { ensureMapTilesToken } from '../services/HaMapTilesTokenService.js';
 import PluginsRenderService from '../services/render/PluginsRenderService.js';
 import GeoJsonRenderService from '../services/render/GeoJsonRenderService.js';
 
@@ -106,6 +107,11 @@ export default class MapCard extends LitElement {
   };
 
   render() {
+    // Pre-fetch the map_tiles access token as soon as hass arrives so the WS
+    // roundtrip overlaps with initial Lit render and ResizeObserver layout.
+    if (this.setupNeeded && this.hass && (this._config?.vectorStyle || this._config?.vectorLayers?.length > 0)) {
+      ensureMapTilesToken(this.hass);
+    }
 
     // Never build a map on a card that is not in the page. Home Assistant can
     // still call setConfig on a card it has just replaced (a websocket
@@ -120,18 +126,21 @@ export default class MapCard extends LitElement {
 
     if (this.map && !HaMapUtilities.isZooming(this.map)) {
       const isDark = this._isDarkMode();
-      const mapEl = this.shadowRoot?.querySelector('#map');
-      if (mapEl?.classList?.toggle) {
-        mapEl.classList.toggle('dark', isDark);
-        mapEl.classList.toggle('light', !isDark);
+      if (isDark !== this._lastDarkMode) {
+        this._lastDarkMode = isDark;
+        const mapEl = this.shadowRoot?.querySelector('#map');
+        if (mapEl?.classList?.toggle) {
+          mapEl.classList.toggle('dark', isDark);
+          mapEl.classList.toggle('light', !isDark);
+        }
+        this.baseLayer?.setDarkMode(isDark);
+        this.tileLayersService?.setDarkMode?.(isDark);
       }
-      this.baseLayer?.setDarkMode(isDark);
-      this.tileLayersService?.setDarkMode?.(isDark);
       this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
       this.entitiesRenderService.render(this.hass);
-      this.initialViewRenderService.render();
+      this.initialViewRenderService.render(this.hass);
 
       if (!this.hasError && this.hadError) {
         HaMapUtilities.removeWarningOnMap(this.map, "Error found, check Console");
@@ -143,8 +152,6 @@ export default class MapCard extends LitElement {
 
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
-            <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-            <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
             <ha-card header="${this._config.title}">
               <div id="mapContainer" style="${this._config.isAutoSize ? 'aspect-ratio: 1 / 1;' : `min-height: ${this._config.mapHeight}px`}" @touchstart=${this._stopTouchStart}>
                 <div id="map">
@@ -179,11 +186,11 @@ export default class MapCard extends LitElement {
   }
 
   _fitMap() {
-    this.initialViewRenderService.setup();
+    this.initialViewRenderService?.setup();
   }
 
   _toggleClustering() {
-    this.entitiesRenderService.toggleClustering();
+    this.entitiesRenderService?.toggleClustering();
   }
 
   // Stop touchstart from bubbling out of the map container to HA's
@@ -243,6 +250,7 @@ export default class MapCard extends LitElement {
 
     // Add dark class if darkmode
     const isDark = this._isDarkMode();
+    this._lastDarkMode = isDark;
     isDark ? mapEl.classList.add('dark') : mapEl.classList.add('light');
 
     const customAttribution =
@@ -289,6 +297,9 @@ export default class MapCard extends LitElement {
         this.hass,
         changedEntityIds
       );
+      if (this.initialViewRenderService) {
+        this.initialViewRenderService.config = newMapConfig;
+      }
 
       this.setupNeeded = false;
       return;
@@ -308,11 +319,11 @@ export default class MapCard extends LitElement {
 
   _getChangedEntityIds(oldEntities, newEntities) {
     const oldById = new Map(
-      oldEntities.map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(oldEntities).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const newById = new Map(
-      newEntities.map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(newEntities).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const allIds = new Set([
@@ -362,13 +373,16 @@ export default class MapCard extends LitElement {
     this.resizeObserver = undefined;
     this.historyService?.unsubscribe();
     this.dateRangeManager?.disconnect();
+    this.dateRangeManager = undefined;
     this.linkedEntityService?.disconnect();
     this.pluginsRenderService?.cleanup();
     this.tileLayersService?.cleanup?.();
     this.geoJsonRenderService?.cleanup();
     this.entitiesRenderService?.cleanup();
+    this.initialViewRenderService?.cleanup?.();
     this.baseLayer?.cleanup();
     this.baseLayer = undefined;
+    this._lastDarkMode = undefined;
     this.map.remove();
     this.map = undefined;
   }
@@ -383,9 +397,10 @@ export default class MapCard extends LitElement {
   }
 
   _isDarkMode() {
+    const mode = this.themeMode ?? this._config?.themeMode;
     return (
-      this.themeMode === "dark" ||
-      (this.themeMode === "auto" && Boolean(this.hass?.themes?.darkMode))
+      mode === "dark" ||
+      (mode === "auto" && Boolean(this.hass?.themes?.darkMode))
     );
   }
 
@@ -536,6 +551,48 @@ export default class MapCard extends LitElement {
         position: absolute;
         top: 0;
         left: 0;
+      }
+      /* Bundled Leaflet.markercluster styles (avoids external unpkg.com requests) */
+      .leaflet-cluster-anim .leaflet-marker-icon,
+      .leaflet-cluster-anim .leaflet-marker-shadow {
+        transition: transform 0.3s ease-out, opacity 0.3s ease-in;
+      }
+      .leaflet-cluster-spider-leg {
+        transition: stroke-dashoffset 0.3s ease-out, stroke-opacity 0.3s ease-in;
+      }
+      .marker-cluster-small {
+        background-color: rgba(181, 226, 140, 0.6);
+      }
+      .marker-cluster-small div {
+        background-color: rgba(110, 204, 57, 0.6);
+      }
+      .marker-cluster-medium {
+        background-color: rgba(241, 211, 87, 0.6);
+      }
+      .marker-cluster-medium div {
+        background-color: rgba(240, 194, 12, 0.6);
+      }
+      .marker-cluster-large {
+        background-color: rgba(253, 156, 115, 0.6);
+      }
+      .marker-cluster-large div {
+        background-color: rgba(241, 128, 23, 0.6);
+      }
+      .marker-cluster {
+        background-clip: padding-box;
+        border-radius: 20px;
+      }
+      .marker-cluster div {
+        width: 30px;
+        height: 30px;
+        margin-left: 5px;
+        margin-top: 5px;
+        text-align: center;
+        border-radius: 15px;
+        font: 12px "Helvetica Neue", Arial, Helvetica, sans-serif;
+      }
+      .marker-cluster span {
+        line-height: 30px;
       }
     `;
   }

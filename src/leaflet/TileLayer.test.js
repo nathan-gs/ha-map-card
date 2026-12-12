@@ -13,8 +13,10 @@ describe('TileLayer', () => {
 
   });
 
-  it('should have a redraw method', () => {
-    expect(new TileLayer('url', { key: 'value' }).redraw).toBeDefined();
+  it('should have a redraw method that delegates without throwing when unmounted', () => {
+    const t1 = new TileLayer('url', { key: 'value' });
+    expect(t1.redraw).toBeDefined();
+    expect(() => t1.redraw()).not.toThrow();
   });
 
 

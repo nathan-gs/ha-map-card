@@ -56,11 +56,11 @@ export default class HaHistoryService {
       this.connection[entityId] = this.hass.connection.subscribeMessage(
         (message) => {
           // entities providing results
-          Object.entries(message.states).map(([messageEntityId, value]) => {
+          Object.entries(message?.states ?? {}).map(([messageEntityId, value]) => {
             // Each entity can return own results
             value?.map((state) => {
               // Get states from each
-              if(state.a.latitude && state.a.longitude) {
+              if(state?.a?.latitude != null && state?.a?.longitude != null) {
                 Logger.debug("[HaHistoryService]: received new msg for entity id: " + messageEntityId + " for entity: " + entityId);
                 f(new TimelineEntry(new Date(state.lu * 1000), entityId, messageEntityId, state));
               } else {

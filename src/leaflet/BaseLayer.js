@@ -9,37 +9,111 @@ import { ensureMapTilesToken, refreshMapTilesToken, withMapTilesToken } from "..
 export const MAP_MIN_ZOOM = 1;
 export const MAP_MAX_ZOOM = 20;
 
-// Browsers keep about 16 live WebGL contexts and drop the oldest, so a dashboard
-// full of map cards loses its first ones for good - nothing frees a slot for
-// MapLibre to reclaim. A transient loss does get restored, hence the grace.
+// Browsers keep about 8-16 live WebGL contexts (Safari 8-16, Chromium 16) and
+// drop the oldest with "WebGL context was lost." when exceeded. Staying below
+// that cap and suspending off-screen layers avoids context eviction on dashboards
+// full of map cards.
+export const MAX_WEBGL_CONTEXTS = 8;
+
+// A transient loss (e.g. GPU reset or backgrounding) can still occur; give it a
+// brief grace period to restore before swapping to raster tiles.
 export const CONTEXT_RESTORE_GRACE = 2000;
 
+const VIEWPORT_MARGIN = 200;
+
 let webGL2Supported;
+const styleCache = new Map();
+const activeVectorLayers = new Set();
+let activeOverlayContexts = 0;
+
+/**
+ * Suspend off-screen vector base layers until a WebGL context slot is free.
+ */
+function evictOffscreenIfNeeded() {
+  if (activeVectorLayers.size + activeOverlayContexts < MAX_WEBGL_CONTEXTS) {
+    return;
+  }
+  for (const candidate of activeVectorLayers) {
+    if (!candidate.isVisible()) {
+      candidate.suspend();
+      if (activeVectorLayers.size + activeOverlayContexts < MAX_WEBGL_CONTEXTS) {
+        return;
+      }
+    }
+  }
+}
+
+/**
+ * Claim a WebGL context slot for a vector base layer, evicting an off-screen one if needed.
+ * @param {{ isVisible: () => boolean, suspend: () => void }} entry
+ * @returns {boolean}
+ */
+function claimBaseLayerSlot(entry) {
+  evictOffscreenIfNeeded();
+  if (activeVectorLayers.size + activeOverlayContexts >= MAX_WEBGL_CONTEXTS) {
+    return false;
+  }
+  activeVectorLayers.add(entry);
+  return true;
+}
+
+/**
+ * Claim a WebGL context slot for a vector overlay layer.
+ * @returns {boolean}
+ */
+export function acquireWebGLOverlaySlot() {
+  evictOffscreenIfNeeded();
+  if (activeVectorLayers.size + activeOverlayContexts >= MAX_WEBGL_CONTEXTS) {
+    return false;
+  }
+  activeOverlayContexts++;
+  return true;
+}
+
+/**
+ * Release a previously claimed vector overlay WebGL context slot.
+ */
+export function releaseWebGLOverlaySlot() {
+  if (activeOverlayContexts > 0) {
+    activeOverlayContexts--;
+  }
+}
 
 /**
  * Probe WebGL2 support once and cache the result.
- * Rules out iOS below 15, older Android tablets, and blocklisted drivers.
+ * Uses the zero-cost `WebGL2RenderingContext` global check in real browsers so
+ * we don't spin up a throwaway GPU context or call `WEBGL_lose_context` (which
+ * logs "WebGL context was lost." in Firefox). Blocklisted drivers are still
+ * caught in `mountVectorLayer`'s try/catch and fall back to raster tiles.
  * @returns {boolean}
  */
 export function supportsWebGL2() {
   if (webGL2Supported === undefined) {
-    try {
-      const context = document.createElement("canvas").getContext("webgl2");
-      webGL2Supported = Boolean(context);
-      // Contexts are scarce; the probe must not keep one.
-      context?.getExtension("WEBGL_lose_context")?.loseContext();
-    } catch {
-      webGL2Supported = false;
+    if (typeof WebGL2RenderingContext !== "undefined") {
+      webGL2Supported = true;
+    } else {
+      try {
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("webgl2");
+        webGL2Supported = Boolean(context);
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch {
+        webGL2Supported = false;
+      }
     }
   }
   return webGL2Supported;
 }
 
 /**
- * Reset the cached WebGL2 probe result (for unit tests).
+ * Reset the cached WebGL2 probe result, style cache, and active context pool (for unit tests).
  */
 export function resetWebGL2SupportCache() {
   webGL2Supported = undefined;
+  styleCache.clear();
+  activeVectorLayers.clear();
+  activeOverlayContexts = 0;
 }
 
 /**
@@ -93,19 +167,33 @@ function normalizeSpriteUrls(style, baseUrl) {
 
 /**
  * Load a MapLibre style specification from a URL or inline object.
+ * Caches in-flight and resolved style fetches by resolved URL across map cards.
  * @param {string|object} styleInput
  * @param {object} [urlResolver]
+ * @param {{ bypassCache?: boolean }} [options]
  * @returns {Promise<object>}
  */
-export async function loadStyle(styleInput, urlResolver) {
+export async function loadStyle(styleInput, urlResolver, { bypassCache = false } = {}) {
   if (typeof styleInput === "string") {
     const resolvedUrl = urlResolver ? urlResolver.resolveUrl(styleInput) : styleInput;
-    const response = await fetch(resolvedUrl);
-    if (!response.ok) {
-      throw new Error(`Failed to load vector style "${resolvedUrl}": ${response.status} ${response.statusText}`);
+    if (!bypassCache && styleCache.has(resolvedUrl)) {
+      return styleCache.get(resolvedUrl);
     }
-    const style = await response.json();
-    return normalizeSpriteUrls(style, new URL(resolvedUrl, location.href).href);
+    const promise = (async () => {
+      const response = await fetch(resolvedUrl);
+      if (!response.ok) {
+        throw new Error(`Failed to load vector style "${resolvedUrl}": ${response.status} ${response.statusText}`);
+      }
+      const style = await response.json();
+      return normalizeSpriteUrls(style, new URL(resolvedUrl, location.href).href);
+    })().catch((err) => {
+      if (styleCache.get(resolvedUrl) === promise) {
+        styleCache.delete(resolvedUrl);
+      }
+      throw err;
+    });
+    styleCache.set(resolvedUrl, promise);
+    return promise;
   }
 
   if (styleInput !== null && typeof styleInput === "object") {
@@ -170,6 +258,11 @@ export function createBaseLayer({
   let layer = null;
   let fallbackTimeout;
   let contextLost = false;
+  let visible = true;
+  let suspended = false;
+  let cachedStyle = null;
+  let intersectionObserver = null;
+  let templatesRegistered = false;
 
   // Tracked apart because a failed request must roll back to what is displayed,
   // not to the opposite of what it asked for - with several in flight those are
@@ -177,6 +270,27 @@ export function createBaseLayer({
   let appliedDarkMode = Boolean(darkMode);
   let requestedDarkMode = Boolean(darkMode);
   let latestRequest = 0;
+
+  const isContainerInViewport = (container) => {
+    if (typeof container?.getBoundingClientRect !== "function") {
+      return true;
+    }
+    const rect = container.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return true;
+    }
+    const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+    const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+    if (vh === 0 || vw === 0) {
+      return true;
+    }
+    return (
+      rect.bottom >= -VIEWPORT_MARGIN &&
+      rect.top <= vh + VIEWPORT_MARGIN &&
+      rect.right >= -VIEWPORT_MARGIN &&
+      rect.left <= vw + VIEWPORT_MARGIN
+    );
+  };
 
   const attachRasterFallback = () => {
     if (destroyed || rasterAttached || !tileLayer) {
@@ -205,14 +319,37 @@ export function createBaseLayer({
     document.removeEventListener("visibilitychange", handleVisibilityChange);
   };
 
+  const poolEntry = {
+    isVisible: () => visible,
+    suspend: () => {
+      if (destroyed || !vector) {
+        return;
+      }
+      vector = false;
+      suspended = true;
+      activeVectorLayers.delete(poolEntry);
+      stopWatchingContext();
+      safeRemove(layer);
+      layer = null;
+    },
+  };
+
   const cleanup = () => {
     destroyed = true;
     vector = false;
+    suspended = false;
+    activeVectorLayers.delete(poolEntry);
+    intersectionObserver?.disconnect();
+    intersectionObserver = null;
     stopWatchingContext();
+    safeRemove(layer);
+    layer = null;
   };
 
   const swapToRaster = () => {
     vector = false;
+    suspended = false;
+    activeVectorLayers.delete(poolEntry);
     stopWatchingContext();
     safeRemove(layer);
     layer = null;
@@ -227,6 +364,74 @@ export function createBaseLayer({
       return;
     }
     fallbackTimeout = window.setTimeout(swapToRaster, CONTEXT_RESTORE_GRACE);
+  };
+
+  const mountVectorLayer = (style, fetchedDarkMode) => {
+    if (destroyed || vector) {
+      return true;
+    }
+    if (!claimBaseLayerSlot(poolEntry)) {
+      Logger.debug("[BaseLayer] WebGL context limit reached, falling back to raster tiles");
+      attachRasterFallback();
+      return false;
+    }
+
+    try {
+      layer = createVectorLayerFn({
+        style,
+        // Draws CJK, kana and hangul with a device font (matching HA's /static/map/ glyph subset).
+        localIdeographFontFamily: "sans-serif",
+        transformRequest: resolveWorkerRequest,
+        ...(customAttribution ? { attributionControl: { customAttribution } } : {}),
+      });
+      // The plugin builds the MapLibre map in `onAdd`, so a refused context, a
+      // blocked worker or a rejected blob URL throws here.
+      layer.addTo(map);
+      // Keep the vector base layer behind any synchronously-added tile_layers or WMS overlays.
+      const container = layer.getContainer?.();
+      const tilePane = map.getPane?.("tilePane");
+      if (container && tilePane?.firstChild && tilePane.firstChild !== container) {
+        tilePane.insertBefore(container, tilePane.firstChild);
+      }
+    } catch (err) {
+      Logger.warn("[BaseLayer] Failed to initialize MapLibre GL layer, falling back to raster tiles", err);
+      activeVectorLayers.delete(poolEntry);
+      safeRemove(layer);
+      layer = null;
+      attachRasterFallback();
+      return false;
+    }
+
+    vector = true;
+    suspended = false;
+    appliedDarkMode = fetchedDarkMode;
+
+    const glMap = layer.getMaplibreMap?.();
+    glMap?.on?.("webglcontextlost", () => {
+      contextLost = true;
+      scheduleSwap();
+    });
+    glMap?.on?.("webglcontextrestored", () => {
+      contextLost = false;
+      clearTimeout(fallbackTimeout);
+    });
+    glMap?.on?.("error", (ev) => {
+      if (ev?.error?.status === 403) {
+        refreshMapTilesToken();
+      }
+    });
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (!templatesRegistered) {
+      templatesRegistered = true;
+      map.on?.("unload", cleanup);
+      registerStyleTemplates(urlResolver, vectorStyle, () => applyStyle(requestedDarkMode, true));
+    }
+
+    if (requestedDarkMode !== appliedDarkMode && vectorStyle.hasDarkVariant) {
+      applyStyle(requestedDarkMode, true);
+    }
+    return true;
   };
 
   const applyStyle = (newDarkMode, forceReload = false) => {
@@ -244,7 +449,7 @@ export function createBaseLayer({
     requestedDarkMode = nextDarkMode;
     const request = ++latestRequest;
 
-    loadStyle(vectorStyle.getStyle(requestedDarkMode), urlResolver)
+    loadStyle(vectorStyle.getStyle(requestedDarkMode), urlResolver, { bypassCache: forceReload })
       .then((style) => {
         if (!destroyed && vector && request === latestRequest) {
           appliedDarkMode = requestedDarkMode;
@@ -283,56 +488,30 @@ export function createBaseLayer({
       return;
     }
 
-    try {
-      layer = createVectorLayerFn({
-        style,
-        // Draws CJK, kana and hangul with a device font (matching HA's /static/map/ glyph subset).
-        localIdeographFontFamily: "sans-serif",
-        transformRequest: resolveWorkerRequest,
-        ...(customAttribution ? { attributionControl: { customAttribution } } : {}),
-      });
-      // The plugin builds the MapLibre map in `onAdd`, so a refused context, a
-      // blocked worker or a rejected blob URL throws here.
-      layer.addTo(map);
-      // Keep the vector base layer behind any synchronously-added tile_layers or WMS overlays.
-      const container = layer.getContainer?.();
-      const tilePane = map.getPane?.("tilePane");
-      if (container && tilePane?.firstChild && tilePane.firstChild !== container) {
-        tilePane.insertBefore(container, tilePane.firstChild);
+    cachedStyle = style;
+
+    const mapContainer = map.getContainer?.();
+    if (typeof IntersectionObserver === "function" && mapContainer) {
+      visible = isContainerInViewport(mapContainer);
+      intersectionObserver = new IntersectionObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
+        visible = entry.isIntersecting;
+        if (visible && suspended && !destroyed && cachedStyle) {
+          mountVectorLayer(cachedStyle, appliedDarkMode);
+        }
+      }, { rootMargin: `${VIEWPORT_MARGIN}px` });
+      intersectionObserver.observe(mapContainer);
+
+      if (!visible) {
+        // Off-screen card: defer claiming a WebGL context until scrolled near the viewport.
+        suspended = true;
+        appliedDarkMode = fetchedDarkMode;
+        return;
       }
-    } catch (err) {
-      Logger.warn("[BaseLayer] Failed to initialize MapLibre GL layer, falling back to raster tiles", err);
-      safeRemove(layer);
-      layer = null;
-      attachRasterFallback();
-      return;
     }
 
-    vector = true;
-    appliedDarkMode = fetchedDarkMode;
-
-    const glMap = layer.getMaplibreMap?.();
-    glMap?.on?.("webglcontextlost", () => {
-      contextLost = true;
-      scheduleSwap();
-    });
-    glMap?.on?.("webglcontextrestored", () => {
-      contextLost = false;
-      clearTimeout(fallbackTimeout);
-    });
-    glMap?.on?.("error", (ev) => {
-      if (ev?.error?.status === 403) {
-        refreshMapTilesToken();
-      }
-    });
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    map.on?.("unload", cleanup);
-    registerStyleTemplates(urlResolver, vectorStyle, () => applyStyle(requestedDarkMode, true));
-
-    if (requestedDarkMode !== appliedDarkMode && vectorStyle.hasDarkVariant) {
-      applyStyle(requestedDarkMode, true);
-    }
+    mountVectorLayer(style, fetchedDarkMode);
   })();
 
   return {

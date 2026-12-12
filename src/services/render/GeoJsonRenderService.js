@@ -32,7 +32,7 @@ export default class GeoJsonRenderService {
   setup() {
     Logger.debug(`[GeoJsonRenderService]: Setting up ${this.configs.length} GeoJSON layers`);
 
-    this.configs.forEach((config) => {
+    this.configs.forEach((config, idx) => {
       try {
         // Create an empty GeoJSON layer with styling
         const layer = L.geoJSON(null, {
@@ -46,7 +46,7 @@ export default class GeoJsonRenderService {
         });
 
         layer.addTo(this.map);
-        const key = config.entity || config.url;
+        const key = `${config.entity || config.url}:${config.attribute || ''}:${idx}`;
         this.layers.set(key, { layer, config });
         Logger.debug(`[GeoJsonRenderService]: Created layer for ${key}`);
       } catch (e) {
@@ -185,6 +185,16 @@ export default class GeoJsonRenderService {
    */
   _normalizeGeoJson(data) {
     if (!data) return null;
+
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data);
+      } catch (e) {
+        Logger.debug(`[GeoJsonRenderService]: Failed to parse GeoJSON string`, e);
+        return null;
+      }
+      if (!data) return null;
+    }
 
     // If it's already a valid GeoJSON object
     if (data.type && ['Feature', 'FeatureCollection', 'Point', 'LineString',

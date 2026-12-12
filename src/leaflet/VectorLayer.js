@@ -1,6 +1,6 @@
 import L from "leaflet";
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
-import { loadStyle, registerStyleTemplates, resolveWorkerRequest, safeRemove, supportsWebGL2, whenMapReady } from "./BaseLayer.js";
+import { acquireWebGLOverlaySlot, loadStyle, registerStyleTemplates, releaseWebGLOverlaySlot, resolveWorkerRequest, safeRemove, supportsWebGL2, whenMapReady } from "./BaseLayer.js";
 import { ensureMapTilesToken, refreshMapTilesToken } from "../services/HaMapTilesTokenService.js";
 import Logger from "../util/Logger.js";
 
@@ -23,6 +23,7 @@ export default class VectorLayer extends L.Layer {
     this._appliedDarkMode = this._darkMode;
     this._active = false;
     this._glLayer = null;
+    this._hasSlot = false;
     this._latestRequest = 0;
     this._templatesRegistered = false;
     this.ready = Promise.resolve();
@@ -72,6 +73,12 @@ export default class VectorLayer extends L.Layer {
         const resolved = resolveWorkerRequest(url);
         return userTransform ? userTransform(resolved.url, resourceType) : resolved;
       };
+      if (!this._hasSlot && !acquireWebGLOverlaySlot()) {
+        Logger.warn("[VectorLayer] WebGL context limit reached; skipping vector overlay");
+        return;
+      }
+      this._hasSlot = true;
+
       let glLayer = null;
       try {
         glLayer = this._createVectorLayerFn({
@@ -84,6 +91,8 @@ export default class VectorLayer extends L.Layer {
       } catch (err) {
         Logger.warn("[VectorLayer] Failed to initialize MapLibre GL overlay", err);
         safeRemove(glLayer);
+        this._hasSlot = false;
+        releaseWebGLOverlaySlot();
         return;
       }
 
@@ -120,6 +129,10 @@ export default class VectorLayer extends L.Layer {
     this._latestRequest++;
     safeRemove(this._glLayer);
     this._glLayer = null;
+    if (this._hasSlot) {
+      this._hasSlot = false;
+      releaseWebGLOverlaySlot();
+    }
     this._map = null;
     return this;
   }
