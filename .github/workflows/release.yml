@@ -27,3 +27,4 @@ jobs:
         with:
           artifacts: "dist/map-card.js"
           generateReleaseNotes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

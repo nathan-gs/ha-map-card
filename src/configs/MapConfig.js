@@ -4,6 +4,9 @@ import PluginConfig from "./PluginConfig.js";
 import TileLayerConfig from "./TileLayerConfig.js";
 import WmsLayerConfig from "./WmsLayerConfig.js";
 import GeoJsonLayerConfig from "./GeoJsonLayerConfig.js";
+import VectorStyleConfig from "./VectorStyleConfig.js";
+import VectorLayerConfig from "./VectorLayerConfig.js";
+import { MAP_MAX_ZOOM } from "../leaflet/BaseLayer.js";
 import Logger from "../util/Logger.js";
 import Entity from "../models/Entity.js";
 import FocusFollowConfig from "./FocusFollowConfig.js";
@@ -31,8 +34,16 @@ export default class MapConfig {
   geojson;
   /** @type {[TileLayerConfig]} */
   tileLayers;
-  /** @type {TileLayerConfig} */
+  /** @type {[VectorLayerConfig]} */
+  vectorLayers;
+  /** @type {TileLayerConfig|null} */
   tileLayer;
+  /** @type {VectorStyleConfig|null} */
+  vectorStyle;
+  /** @type {number} */
+  effectiveMaxZoom;
+  /** @type {boolean} */
+  hasExplicitTileLayerAttribution;
   /** @type {[PluginConfig]} */
   plugins;
    /** @type {Date|Entity} */
@@ -117,16 +128,28 @@ export default class MapConfig {
     });
 
     // Leaflet's TileLayer defaults maxZoom to 18, which hides tiles whenever the
-    // map zooms past 18 (#155). Default tile layers to at least 20 (matching HA's
-    // built-in map) or higher when zoom / map_options.maxZoom asks for it, and
-    // set maxNativeZoom: 19 on default OSM so overzooming upscales instead of 404ing.
-    const effectiveMaxZoom = Math.max(this.mapOptions.maxZoom ?? 0, this.zoom ?? 0, 20);
+    // map zooms past 18 (#155). Align maxZoom across the map, vector base layer,
+    // and tile layers: honor explicit map_options.maxZoom or tile_layer_options.maxZoom,
+    // otherwise default to at least 20 (matching HA's built-in map) or higher when
+    // zoom asks for it. Default OSM sets maxNativeZoom: 19 so overzooming upscales.
+    const rawTileLayerOptions = this._setConfigWithDefault(inputConfig.tile_layer_options, {});
+    const explicitMaxZoom = this.mapOptions.maxZoom ?? rawTileLayerOptions.maxZoom;
+    const effectiveMaxZoom = explicitMaxZoom != null
+      ? explicitMaxZoom
+      : Math.max(this.zoom ?? 0, MAP_MAX_ZOOM);
+    this.effectiveMaxZoom = effectiveMaxZoom;
 
     // Allow as none array
     let tile_layers = this._setConfigWithDefault(inputConfig.tile_layers, []);
     this.tileLayers = (this._setConfigWithDefault(Array.isArray(tile_layers) ? tile_layers : [tile_layers], [])).map((tile) => {
       const options = { maxZoom: effectiveMaxZoom, ...(tile.options ?? {}) };
       return new TileLayerConfig(tile.url, options, tile.history, null, tile.name, tile.visible);
+    });
+
+    // Vector (MapLibre GL / MVT) overlay layers, allow single object or array
+    let vector_layers = this._setConfigWithDefault(inputConfig.vector_layers, []);
+    this.vectorLayers = (this._setConfigWithDefault(Array.isArray(vector_layers) ? vector_layers : [vector_layers], [])).map((vec) => {
+      return new VectorLayerConfig(vec);
     });
 
     // Allow as none array
@@ -136,8 +159,8 @@ export default class MapConfig {
     });
 
     const isDefaultOsm = inputConfig.tile_layer_url == null;
+    this.hasExplicitTileLayerAttribution = inputConfig.tile_layer_attribution != null;
     const tileLayerUrl = this._setConfigWithDefault(inputConfig.tile_layer_url, "https://tile.openstreetmap.org/{z}/{x}/{y}.png");
-    const rawTileLayerOptions = this._setConfigWithDefault(inputConfig.tile_layer_options, {});
     const tileLayerDefaults = {
       maxZoom: effectiveMaxZoom,
       ...(isDefaultOsm ? { maxNativeZoom: 19 } : {}),
@@ -150,6 +173,16 @@ export default class MapConfig {
           this._setConfigWithDefault(inputConfig.tile_layer_attribution, '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>')
         )
       : null;
+
+    if (inputConfig.vector_style !== undefined) {
+      this.vectorStyle = (inputConfig.vector_style === false || inputConfig.vector_style === null || inputConfig.vector_style === "")
+        ? null
+        : new VectorStyleConfig(inputConfig.vector_style);
+    } else if (inputConfig.tile_layer_url != null || this.mapOptions?.crs === L.CRS.Simple) {
+      this.vectorStyle = null;
+    } else {
+      this.vectorStyle = new VectorStyleConfig("ha");
+    }
     if(!(Number.isFinite(this.x) && Number.isFinite(this.y)) && this.focusEntity == null && this.entities.length == 0) {
       throw new Error("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
     }

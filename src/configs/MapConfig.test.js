@@ -121,6 +121,24 @@ describe("MapConfig tile layer zoom defaults (#155)", () => {
     expect(cfg.tileLayer.options.maxNativeZoom).toBeUndefined();
     expect(cfg.tileLayers[0].options.maxZoom).toBe(17);
   });
+
+  it("aligns effectiveMaxZoom with tile_layer_options.maxZoom and respects lower explicit map_options.maxZoom", () => {
+    const viaTileOpts = new MapConfig({
+      x: 0.1, y: 0.1,
+      tile_layer_options: { maxZoom: 22 },
+      tile_layers: [{ url: "https://example.com/{z}/{x}/{y}.png" }],
+    });
+    expect(viaTileOpts.effectiveMaxZoom).toBe(22);
+    expect(viaTileOpts.tileLayer.options.maxZoom).toBe(22);
+    expect(viaTileOpts.tileLayers[0].options.maxZoom).toBe(22);
+
+    const capped = new MapConfig({
+      x: 0.1, y: 0.1,
+      map_options: { maxZoom: 16 },
+    });
+    expect(capped.effectiveMaxZoom).toBe(16);
+    expect(capped.tileLayer.options.maxZoom).toBe(16);
+  });
 });
 
 describe("MapConfig card_size: auto (#72)", () => {
@@ -203,5 +221,103 @@ describe("MapConfig clustering, layers, theme, and history options", () => {
   it("throws from _setConfigWithDefault when both input and default are null", () => {
     const cfg = new MapConfig({ x: 0.1, y: 0.1 });
     expect(() => cfg._setConfigWithDefault(undefined, null)).toThrow("Missing key ");
+  });
+});
+
+describe("MapConfig vector_style (#203)", () => {
+  it("defaults to Home Assistant native vector styles while keeping OSM tileLayer as fallback", () => {
+    const cfg = new MapConfig({ x: 0.1, y: 0.1 });
+    expect(cfg.vectorStyle).not.toBeNull();
+    expect(cfg.vectorStyle.light).toBe("/static/map/light.json");
+    expect(cfg.vectorStyle.dark).toBe("/static/map/dark.json");
+    expect(cfg.tileLayer).not.toBeNull();
+    expect(cfg.tileLayer.url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    expect(cfg.hasExplicitTileLayerAttribution).toBe(false);
+  });
+
+  it("disables vectorStyle when tile_layer_url is explicitly configured (or empty)", () => {
+    const customRaster = new MapConfig({
+      x: 0.1, y: 0.1,
+      tile_layer_url: "https://custom.tiles/{z}/{x}/{y}.png",
+    });
+    expect(customRaster.vectorStyle).toBeNull();
+    expect(customRaster.tileLayer.url).toBe("https://custom.tiles/{z}/{x}/{y}.png");
+
+    const disabledBase = new MapConfig({
+      x: 0.1, y: 0.1,
+      tile_layer_url: "",
+    });
+    expect(disabledBase.vectorStyle).toBeNull();
+    expect(disabledBase.tileLayer).toBeNull();
+  });
+
+  it("disables default vectorStyle for simple CRS maps", () => {
+    const cfg = new MapConfig({
+      x: 0, y: 0,
+      map_options: { crs: "simple" },
+    });
+    expect(cfg.vectorStyle).toBeNull();
+  });
+
+  it("allows opting out of vectorStyle with false or empty string to use default OSM raster", () => {
+    const optOutFalse = new MapConfig({ x: 0.1, y: 0.1, vector_style: false });
+    expect(optOutFalse.vectorStyle).toBeNull();
+    expect(optOutFalse.tileLayer.url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+
+    const optOutEmpty = new MapConfig({ x: 0.1, y: 0.1, vector_style: "" });
+    expect(optOutEmpty.vectorStyle).toBeNull();
+    expect(optOutEmpty.tileLayer.url).toBe("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+  });
+
+  it("supports custom vector_style URL, light/dark object, and optional raster fallback", () => {
+    const single = new MapConfig({
+      x: 0.1, y: 0.1,
+      vector_style: "https://styles.mydomain.xyz/light.json",
+      tile_layer_attribution: "&copy; My Server",
+    });
+    expect(single.vectorStyle.light).toBe("https://styles.mydomain.xyz/light.json");
+    expect(single.vectorStyle.dark).toBe("https://styles.mydomain.xyz/light.json");
+    expect(single.hasExplicitTileLayerAttribution).toBe(true);
+
+    const themed = new MapConfig({
+      x: 0.1, y: 0.1,
+      vector_style: {
+        light: "https://styles.mydomain.xyz/light.json",
+        dark: "https://styles.mydomain.xyz/dark.json",
+      },
+      tile_layer_url: "",
+      wms: [{ url: "https://wms.example.com", options: { layers: "rain" }, name: "Rain" }],
+      tile_layers: [{ url: "https://overlay.example.com/{z}/{x}/{y}.png", name: "Radar" }],
+      geojson: [{ url: "/local/zone.geojson" }],
+      layer_control: true,
+    });
+    expect(themed.vectorStyle.light).toBe("https://styles.mydomain.xyz/light.json");
+    expect(themed.vectorStyle.dark).toBe("https://styles.mydomain.xyz/dark.json");
+    expect(themed.tileLayer).toBeNull();
+    expect(themed.wms).toHaveLength(1);
+    expect(themed.tileLayers).toHaveLength(1);
+    expect(themed.geojson).toHaveLength(1);
+    expect(themed.layerControl).toBe(true);
+  });
+
+  it("parses vector_layers as array or single object", () => {
+    const arrCfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      vector_layers: [
+        { style: "https://styles.example.com/transit.json", name: "Transit", options: { opacity: 0.7 } },
+        { url: "ha", name: "Native", visible: false },
+      ],
+    });
+    expect(arrCfg.vectorLayers).toHaveLength(2);
+    expect(arrCfg.vectorLayers[0].name).toBe("Transit");
+    expect(arrCfg.vectorLayers[0].options.opacity).toBe(0.7);
+    expect(arrCfg.vectorLayers[1].visible).toBe(false);
+
+    const singleCfg = new MapConfig({
+      x: 0.1, y: 0.1,
+      vector_layers: { style: "https://styles.example.com/transit.json", name: "Transit" },
+    });
+    expect(singleCfg.vectorLayers).toHaveLength(1);
+    expect(singleCfg.vectorLayers[0].style.light).toBe("https://styles.example.com/transit.json");
   });
 });

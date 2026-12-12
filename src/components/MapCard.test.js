@@ -1,4 +1,4 @@
-import { jest, describe, beforeEach, it, expect } from '@jest/globals';
+import { jest, describe, beforeEach, afterEach, it, expect } from '@jest/globals';
 import L from 'leaflet';
 import MapCard from './MapCard.js';
 
@@ -152,6 +152,7 @@ describe('MapCard', () => {
     it.each([
       [{ zoom: 12 }, { zoom: 13 }],
       [{ tile_layer_url: '/old' }, { tile_layer_url: '/new' }],
+      [{ vector_style: 'ha' }, { vector_style: 'https://styles.example.com/light.json' }],
       [{ map_options: { zoomControl: true } }, { map_options: { zoomControl: false } }],
       [{ zoom: 12 }, { zoom: 12, title: 'New title' }],
       [{ zoom: 12, title: 'Old title' }, { zoom: 12 }],
@@ -341,6 +342,15 @@ describe('MapCard', () => {
       expect(styles).toMatch(/#mapContainer\s*\{[^}]*position:\s*relative;/);
       expect(styles).toMatch(/#map\s*\{[^}]*position:\s*absolute\s*!important;[^}]*inset:\s*0;/);
     });
+
+    it('scopes dark mode filter to raster .leaflet-tile elements and includes MapLibre canvas styles (#203)', () => {
+      const styles = String(MapCard.styles);
+      expect(styles).toMatch(/\.leaflet-tile-pane\s+\.leaflet-tile\s*\{[^}]*filter:\s*var\(--map-filter\);/);
+      expect(styles).not.toMatch(/\.leaflet-tile-pane\s*\{/);
+      expect(styles).toMatch(/\.leaflet-gl-layer\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*left:\s*0;[^}]*z-index:\s*0;/);
+      expect(styles).toMatch(/\.maplibregl-map\s*\{[^}]*position:\s*relative;/);
+      expect(styles).toMatch(/\.maplibregl-canvas\s*\{[^}]*position:\s*absolute;/);
+    });
   });
 
   describe('_stopTouchStart', () => {
@@ -356,6 +366,7 @@ describe('MapCard', () => {
 
     beforeEach(() => {
       jest.clearAllMocks();
+      jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
       mapEl = {
         style: { position: '', removeProperty: jest.fn(function (prop) { if (prop === 'position') this.position = ''; }) },
         classList: { add: jest.fn() },
@@ -373,6 +384,10 @@ describe('MapCard', () => {
       card.hass = { states: {}, themes: { darkMode: false } };
       card.themeMode = 'light';
       card._config = { mapOptions: {}, tileLayer: null };
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
     });
 
     it('clears Leaflet inline position: relative from #map after L.map() (#268)', () => {
@@ -396,6 +411,76 @@ describe('MapCard', () => {
       card._config = { mapOptions: { renderer: customRenderer }, tileLayer: null };
       card._setupMap();
       expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ renderer: customRenderer }));
+    });
+
+    it('sets minZoom 1 and maxZoom on L.map when vectorStyle is configured, respecting explicit map_options (#203)', () => {
+      card._config = {
+        mapOptions: {},
+        vectorStyle: { light: '/static/map/light.json', dark: '/static/map/dark.json', getStyle: () => '/static/map/light.json' },
+        effectiveMaxZoom: 20,
+        tileLayer: null,
+      };
+      card._setupMap();
+      expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ minZoom: 1, maxZoom: 20 }));
+
+      card._config = {
+        mapOptions: { minZoom: 3, maxZoom: 18 },
+        vectorStyle: { light: '/static/map/light.json', dark: '/static/map/dark.json', getStyle: () => '/static/map/light.json' },
+        effectiveMaxZoom: 20,
+        tileLayer: null,
+      };
+      card._setupMap();
+      expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ minZoom: 3, maxZoom: 18 }));
+
+      card._config = {
+        mapOptions: {},
+        vectorStyle: null,
+        vectorLayers: [{ style: { light: '/static/map/light.json' } }],
+        effectiveMaxZoom: 21,
+        tileLayer: null,
+      };
+      card._setupMap();
+      expect(L.map).toHaveBeenLastCalledWith(mapEl, expect.objectContaining({ minZoom: 1, maxZoom: 21 }));
+    });
+  });
+
+  describe('dark mode and baseLayer lifecycle (#203)', () => {
+    it('syncs dark mode class and notifies baseLayer and tileLayersService on render', () => {
+      const toggle = jest.fn();
+      card.setConfig({ entities: ['geo_location.strike'] });
+      card.map = {};
+      card.setupNeeded = false;
+      card.themeMode = 'auto';
+      card.hass = { states: {}, themes: { darkMode: true } };
+      card.shadowRoot.querySelector.mockReturnValue({ classList: { toggle } });
+      card.baseLayer = { setDarkMode: jest.fn(), cleanup: jest.fn() };
+      card.pluginsRenderService = { render: jest.fn() };
+      card.tileLayersService = { render: jest.fn(), setDarkMode: jest.fn() };
+      card.geoJsonRenderService = { render: jest.fn() };
+      card.entitiesRenderService = { render: jest.fn() };
+      card.initialViewRenderService = { render: jest.fn() };
+
+      card.render();
+
+      expect(toggle).toHaveBeenCalledWith('dark', true);
+      expect(toggle).toHaveBeenCalledWith('light', false);
+      expect(card.baseLayer.setDarkMode).toHaveBeenCalledWith(true);
+      expect(card.tileLayersService.setDarkMode).toHaveBeenCalledWith(true);
+    });
+
+    it('cleans up baseLayer and tileLayersService on teardown', () => {
+      const cleanup = jest.fn();
+      const tileCleanup = jest.fn();
+      card.baseLayer = { cleanup };
+      card.tileLayersService = { cleanup: tileCleanup };
+      card.map = { remove: jest.fn() };
+
+      card._teardown();
+
+      expect(cleanup).toHaveBeenCalledTimes(1);
+      expect(tileCleanup).toHaveBeenCalledTimes(1);
+      expect(card.baseLayer).toBeUndefined();
+      expect(card.map).toBeUndefined();
     });
   });
 });
