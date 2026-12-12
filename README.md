@@ -16,6 +16,10 @@ Take a look at the blog post [introducing the custom:map-card for Home Assistant
 
 ### Usage
 
+> #### NOTE (v2.0.0+)
+>
+> Since **v2.0.0**, `custom:map-card` uses **MapLibre GL** with Home Assistant's native OpenStreetMap vector map (`/static/map/{light,dark}.json`) by default (with automatic fallback to OSM raster tiles on devices without WebGL2 or older Home Assistant versions). Existing `tile_layer_url` configs keep using raster tiles, and you can opt out of vector tiles with `vector_style: false`. See [Vector / MVT styles](#vector--mvt-styles).
+
 > #### TIP
 >
 > Home Assistant contains a [native map](https://www.home-assistant.io/dashboards/map/) feature, if you don't need advanced features like WMS layers it might be a better choice.

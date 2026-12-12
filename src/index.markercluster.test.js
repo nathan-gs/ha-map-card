@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { describe, expect, it, jest, beforeAll, beforeEach, afterEach } from "@jest/globals";
+import { TextDecoder, TextEncoder } from "util";
 import { rollup } from "rollup";
 import rollupConfig from "../rollup.config.js";
 
@@ -28,12 +29,22 @@ beforeAll(async () => {
 beforeEach(() => {
   delete window.L;
   delete window.customCards;
+  if (typeof globalThis.TextDecoder === "undefined") {
+    globalThis.TextDecoder = TextDecoder;
+  }
+  if (typeof globalThis.TextEncoder === "undefined") {
+    globalThis.TextEncoder = TextEncoder;
+  }
+  if (typeof window.URL.createObjectURL !== "function") {
+    window.URL.createObjectURL = jest.fn(() => "blob:mock");
+  }
   if (typeof globalThis.ResizeObserver === "undefined") {
     globalThis.ResizeObserver = class {
       observe() {}
       disconnect() {}
     };
   }
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   jest.spyOn(console, "info").mockImplementation(() => {});
 });
 
