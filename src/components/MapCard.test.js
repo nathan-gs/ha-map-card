@@ -282,6 +282,44 @@ describe('MapCard', () => {
     expect(card.entitiesRenderService.render).toHaveBeenLastCalledWith(card.hass);
   });
 
+  describe('layer buttons', () => {
+    it('_toggleLayer hands the layer to the tile layers service', () => {
+      const layer = {};
+      card.tileLayersService = { toggleLayer: jest.fn() };
+
+      card._toggleLayer(layer);
+
+      expect(card.tileLayersService.toggleLayer).toHaveBeenCalledWith(layer);
+    });
+
+    it('_watchLayerButtons redraws only when a button layer is added or removed', () => {
+      const buttonLayer = {};
+      let handler;
+      card.map = { on: jest.fn((events, fn) => { handler = fn; }) };
+      card.tileLayersService = {
+        layerButtons: [{ layer: buttonLayer }],
+        hasLayerButton: (l) => l === buttonLayer,
+      };
+
+      card._watchLayerButtons();
+
+      expect(card.map.on).toHaveBeenCalledWith('layeradd layerremove', expect.any(Function));
+      handler({ layer: {} });
+      expect(card.requestUpdate).not.toHaveBeenCalled();
+      handler({ layer: buttonLayer });
+      expect(card.requestUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('_watchLayerButtons does nothing when no layer has a button', () => {
+      card.map = { on: jest.fn() };
+      card.tileLayersService = { layerButtons: [] };
+
+      card._watchLayerButtons();
+
+      expect(card.map.on).not.toHaveBeenCalled();
+    });
+  });
+
   describe('_hasZoomControl', () => {
     it('is on by default', () => {
       card._config = { mapOptions: {} };

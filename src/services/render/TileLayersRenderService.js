@@ -31,6 +31,11 @@ export default class TileLayersService {
   layersControl = null;
   /** @type {VectorLayer[]} */
   vectorLayers = [];
+  /**
+   * Layers that asked for a one-tap on-map button, in config order.
+   * @type {{label: string, icon: string, layer: L.Layer}[]}
+   */
+  layerButtons = [];
 
   constructor(map, tileLayersConfig, wmsLayersConfig, urlResolver, linkedEntityService, dateRangeManager, layerControl = false, vectorLayersConfig = [], darkMode = false, hass = null) {
     this.map = map;
@@ -68,6 +73,27 @@ export default class TileLayersService {
   }
 
   /**
+   * @param {L.Layer} layer
+   * @returns {boolean} true when the layer is one with an on-map button
+   */
+  hasLayerButton(layer) {
+    return this.layerButtons.some((b) => b.layer === layer);
+  }
+
+  /**
+   * Show the layer if hidden, hide it if shown. The layer control, if any,
+   * follows by itself, as it listens to its layers being added and removed.
+   * @param {L.Layer} layer
+   */
+  toggleLayer(layer) {
+    if (this.map.hasLayer(layer)) {
+      this.map.removeLayer(layer);
+    } else {
+      this.map.addLayer(layer);
+    }
+  }
+
+  /**
    * Clean up vector overlay layers on card teardown.
    */
   cleanup() {
@@ -87,9 +113,12 @@ export default class TileLayersService {
       ? new LayerWithHistory(layerType, l, map, this.urlResolver, this.linkedEntityService, this.dateRangeManager)
       : new Layer(layerType, l, map, this.urlResolver);
       const leafletLayer = layer.render();
+      const label = l.name || `${layerType.toUpperCase()} ${idx + 1}`;
       if (leafletLayer && (this.layerControl || l.name)) {
-        const label = l.name || `${layerType.toUpperCase()} ${idx + 1}`;
         overlays[label] = leafletLayer;
+      }
+      if (leafletLayer && l.buttonIcon) {
+        this.layerButtons.push({ label, icon: l.buttonIcon, layer: leafletLayer });
       }
     });
   }

@@ -85,6 +85,7 @@ export default class MapCard extends LitElement {
     try {
       this.pluginsRenderService.setup();
       this.tileLayersService.setup();
+      this._watchLayerButtons();
       this.geoJsonRenderService.setup();
       this.entitiesRenderService.setup();
       this.initialViewRenderService.setup();
@@ -173,6 +174,24 @@ export default class MapCard extends LitElement {
                       <ha-icon icon="mdi:group"></ha-icon>
                     </ha-icon-button>
                   ` : ''}
+                  ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
+                    const isOn = Boolean(this.map?.hasLayer(button.layer));
+                    const color = isOn ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
+                    const top = (this._hasZoomControl() ? 75 : 11) + (1 + (this._config.clusterMarkers ? 1 : 0) + idx) * 40;
+                    return html`
+                    <ha-icon-button
+                      class='layer-button'
+                      label='${isOn ? `Hide ${button.label}` : `Show ${button.label}`}'
+                      title='${button.label}'
+                      aria-pressed='${isOn ? "true" : "false"}'
+                      style='color:${color} position: absolute; top: ${top}px; left: 3px; z-index: 1;'
+                      @click=${() => this._toggleLayer(button.layer)}
+                      tabindex="0"
+                    >
+                      <ha-icon icon="${button.icon}"></ha-icon>
+                    </ha-icon-button>
+                  `;
+                  })}
                 </div>
               </div>
             </ha-card>
@@ -187,6 +206,21 @@ export default class MapCard extends LitElement {
 
   _fitMap() {
     this.initialViewRenderService?.setup();
+  }
+
+  _toggleLayer(layer) {
+    this.tileLayersService?.toggleLayer(layer);
+  }
+
+  // Redraw the layer buttons whenever one of their layers is shown or hidden,
+  // from the button or from the layer control, so the highlight stays right.
+  _watchLayerButtons() {
+    if (!this.tileLayersService?.layerButtons?.length) return;
+    this.map.on("layeradd layerremove", (e) => {
+      if (this.tileLayersService?.hasLayerButton(e.layer)) {
+        this.requestUpdate();
+      }
+    });
   }
 
   _toggleClustering() {

@@ -2,6 +2,26 @@ import LayerConfig from "./LayerConfig";
 import { describe, expect, it } from "@jest/globals";
 
 describe("LayerConfig", () => {
+  describe("button", () => {
+    it("has no button by default", () => {
+      expect(new LayerConfig("url", {}).buttonIcon).toBeNull();
+    });
+
+    it("uses the default icon for button: true", () => {
+      expect(new LayerConfig("url", {}, null, null, "Satellite", false, true).buttonIcon).toBe("mdi:layers");
+    });
+
+    it("uses a given icon", () => {
+      expect(new LayerConfig("url", {}, null, null, "Satellite", false, " mdi:satellite-variant ").buttonIcon).toBe("mdi:satellite-variant");
+    });
+
+    it("ignores false, empty and other values", () => {
+      [false, "", "  ", 1, {}].forEach((value) => {
+        expect(new LayerConfig("url", {}, null, null, "Satellite", false, value).buttonIcon).toBeNull();
+      });
+    });
+  });
+
   describe("constructor", () => {
     it("without history", () => {
       const layerConfig = new LayerConfig(
