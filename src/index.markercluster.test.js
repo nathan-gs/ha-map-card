@@ -50,7 +50,24 @@ const loadBundle = () => {
   return module.exports;
 };
 
-const setupCardWithClustering = async () => {
+const makeHass = (aliceCoords = [51.05, 3.72], bobCoords = [51.051, 3.721]) => ({
+  states: {
+    "person.alice": {
+      entity_id: "person.alice",
+      state: "home",
+      attributes: { latitude: aliceCoords[0], longitude: aliceCoords[1], friendly_name: "Alice" },
+    },
+    "person.bob": {
+      entity_id: "person.bob",
+      state: "home",
+      attributes: { latitude: bobCoords[0], longitude: bobCoords[1], friendly_name: "Bob" },
+    },
+  },
+  themes: { darkMode: false },
+  config: { latitude: 51.05, longitude: 3.72, time_zone: "UTC" },
+});
+
+const setupCard = async (configOverrides = {}, hass = makeHass()) => {
   const MapCard = customElements.get("map-card");
   expect(MapCard).toBeDefined();
 
@@ -62,23 +79,9 @@ const setupCardWithClustering = async () => {
       { entity: "person.alice" },
       { entity: "person.bob" },
     ],
+    ...configOverrides,
   });
-  card.hass = {
-    states: {
-      "person.alice": {
-        entity_id: "person.alice",
-        state: "home",
-        attributes: { latitude: 51.05, longitude: 3.72, friendly_name: "Alice" },
-      },
-      "person.bob": {
-        entity_id: "person.bob",
-        state: "home",
-        attributes: { latitude: 51.051, longitude: 3.721, friendly_name: "Bob" },
-      },
-    },
-    themes: { darkMode: false },
-    config: { latitude: 51.05, longitude: 3.72, time_zone: "UTC" },
-  };
+  card.hass = hass;
 
   document.body.appendChild(card);
   await card.updateComplete;
@@ -86,28 +89,41 @@ const setupCardWithClustering = async () => {
 };
 
 describe("bundled leaflet.markercluster with L.noConflict (#275)", () => {
-  it("clusters markers when window.L is undefined before load", async () => {
+  it("clusters markers, handles live updates, reconfigure, and toggle when window.L is undefined", async () => {
     expect(window.L).toBeUndefined();
 
     loadBundle();
 
     expect(window.L).toBeUndefined();
 
-    const card = await setupCardWithClustering();
+    const card = await setupCard({ cluster_markers: true });
     expect(card.error).toBeUndefined();
     expect(card.entitiesRenderService.markerClusterGroup).toBeDefined();
     expect(card.entitiesRenderService.entities).toHaveLength(2);
     expect(card.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
 
-    // Also verify toggling clustering off and back on works with window.L undefined
+    // Live entity position update while clustered
+    const movedHass = makeHass([51.06, 3.73], [51.051, 3.721]);
+    await card.entitiesRenderService.render(movedHass);
+    expect(card.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
+    expect(card.entitiesRenderService.entities[0].marker.getLatLng().lat).toBeCloseTo(51.06);
+
+    // Toggling clustering off and back on with window.L undefined
     card.entitiesRenderService.toggleClustering();
     expect(card.entitiesRenderService.markerClusterGroup).toBeNull();
     card.entitiesRenderService.toggleClustering();
     expect(card.entitiesRenderService.markerClusterGroup).toBeDefined();
     expect(card.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
+
+    // Reconfiguring entities (removing one) while clustered
+    const nextEntities = card._config.entities.slice(0, 1);
+    card.entitiesRenderService.reconfigure(nextEntities, movedHass, new Set(["person.bob"]));
+    expect(card.entitiesRenderService.entities).toHaveLength(1);
+    expect(card.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(1);
+    expect(window.L).toBeUndefined();
   });
 
-  it("clusters markers and preserves pre-existing window.L without MarkerClusterGroup", async () => {
+  it("clusters markers with cluster_markers: 'auto' and preserves pre-existing window.L without MarkerClusterGroup", async () => {
     const foreignLeaflet = { version: "1.9.4-other" };
     window.L = foreignLeaflet;
 
@@ -117,11 +133,56 @@ describe("bundled leaflet.markercluster with L.noConflict (#275)", () => {
     expect(window.L).toBe(foreignLeaflet);
     expect(foreignLeaflet.MarkerClusterGroup).toBeUndefined();
 
-    const card = await setupCardWithClustering();
+    const card = await setupCard({ cluster_markers: "auto" });
     expect(card.error).toBeUndefined();
     expect(card.entitiesRenderService.markerClusterGroup).toBeDefined();
     expect(card.entitiesRenderService.entities).toHaveLength(2);
     expect(card.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
     expect(window.L).toBe(foreignLeaflet);
+  });
+
+  it("does not clobber or call Home Assistant's own window.L.markerClusterGroup (#161 + #275)", async () => {
+    const haMarkerClusterGroup = jest.fn(() => {
+      throw new Error("Should not call HA's window.L.markerClusterGroup");
+    });
+    const haLeaflet = {
+      version: "1.9.4-ha",
+      markerClusterGroup: haMarkerClusterGroup,
+    };
+    window.L = haLeaflet;
+
+    loadBundle();
+
+    expect(window.L).toBe(haLeaflet);
+    expect(window.L.markerClusterGroup).toBe(haMarkerClusterGroup);
+
+    const card = await setupCard({ cluster_markers: true });
+    expect(card.error).toBeUndefined();
+    expect(haMarkerClusterGroup).not.toHaveBeenCalled();
+    expect(card.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
+  });
+
+  it("does not create a markerClusterGroup when cluster_markers is false", async () => {
+    loadBundle();
+
+    const card = await setupCard({ cluster_markers: false });
+    expect(card.error).toBeUndefined();
+    expect(card.entitiesRenderService.markerClusterGroup).toBeUndefined();
+    expect(card.entitiesRenderService.entities).toHaveLength(2);
+  });
+
+  it("supports multiple clustered map-card instances on the same page", async () => {
+    loadBundle();
+
+    const card1 = await setupCard({ cluster_markers: true });
+    const card2 = await setupCard({ cluster_markers: "auto" });
+
+    expect(card1.error).toBeUndefined();
+    expect(card2.error).toBeUndefined();
+    expect(card1.entitiesRenderService.markerClusterGroup).not.toBe(
+      card2.entitiesRenderService.markerClusterGroup
+    );
+    expect(card1.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
+    expect(card2.entitiesRenderService.markerClusterGroup.getLayers()).toHaveLength(2);
   });
 });

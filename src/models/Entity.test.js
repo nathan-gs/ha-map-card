@@ -392,4 +392,78 @@ describe('Entity place pill (display: pill)', () => {
     await entity.update();
     expect(entity._markerEl.rotation).toBe(135);
   });
+
+  describe('clusterGroup lifecycle (setup, update, cleanup)', () => {
+    it('adds marker to clusterGroup on setup() and removes via clusterGroup on cleanup()', () => {
+      const entity = makeEntity('marker', 'home');
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn(() => marker);
+      const clusterGroup = {
+        addLayer: jest.fn(),
+        hasLayer: jest.fn((m) => m === marker),
+        removeLayer: jest.fn(),
+      };
+
+      entity.setup(clusterGroup);
+
+      expect(clusterGroup.addLayer).toHaveBeenCalledWith(marker);
+      expect(marker.addTo).not.toHaveBeenCalled();
+
+      entity.cleanup(clusterGroup);
+
+      expect(clusterGroup.removeLayer).toHaveBeenCalledWith(marker);
+      expect(marker.remove).not.toHaveBeenCalled();
+    });
+
+    it('adds marker to clusterGroup when entity recovers coordinates in update()', async () => {
+      const entity = makeEntity('marker', 'home');
+      delete entity.hass.states['device_tracker.mom_location'].attributes.latitude;
+      delete entity.hass.states['device_tracker.mom_location'].attributes.longitude;
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn(() => marker);
+      entity.map = { distance: jest.fn(() => 0) };
+      const clusterGroup = { addLayer: jest.fn(), hasLayer: jest.fn(() => false) };
+
+      entity.setup(clusterGroup);
+      expect(entity.marker).toBeUndefined();
+      expect(clusterGroup.addLayer).not.toHaveBeenCalled();
+
+      // Coordinates become available later
+      entity.hass.states['device_tracker.mom_location'].attributes.latitude = 51.05;
+      entity.hass.states['device_tracker.mom_location'].attributes.longitude = 3.72;
+
+      await entity.update(clusterGroup);
+
+      expect(entity.marker).toBe(marker);
+      expect(clusterGroup.addLayer).toHaveBeenCalledWith(marker);
+      expect(marker.addTo).not.toHaveBeenCalled();
+    });
+
+    it('recreates marker inside clusterGroup when state title changes in update()', async () => {
+      const entity = makeEntity('state', 'home');
+      const firstMarker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      const secondMarker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn() };
+      entity.createMapMarker = jest.fn()
+        .mockReturnValueOnce(firstMarker)
+        .mockReturnValueOnce(secondMarker);
+      entity.map = { distance: jest.fn(() => 0) };
+      entity.hass.formatEntityState = jest.fn(() => 'Home');
+      const clusterGroup = {
+        addLayer: jest.fn(),
+        hasLayer: jest.fn((m) => m === firstMarker),
+        removeLayer: jest.fn(),
+      };
+
+      entity.setup(clusterGroup);
+      entity._currentTitle = 'Home';
+      expect(clusterGroup.addLayer).toHaveBeenCalledWith(firstMarker);
+
+      entity.hass.formatEntityState = jest.fn(() => 'Work');
+      await entity.update(clusterGroup);
+
+      expect(firstMarker.remove).toHaveBeenCalledTimes(1);
+      expect(clusterGroup.addLayer).toHaveBeenCalledWith(secondMarker);
+      expect(entity.marker).toBe(secondMarker);
+    });
+  });
 });

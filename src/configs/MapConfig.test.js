@@ -1,6 +1,7 @@
 import MapConfig from "./MapConfig.js";
+import Logger from "../util/Logger.js";
 import L from "leaflet";
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 
 describe("MapConfig", () => {
   describe("constructor", () => {
@@ -131,5 +132,76 @@ describe("MapConfig card_size: auto (#72)", () => {
     const numCfg = new MapConfig({ x: 0.1, y: 0.1 });
     expect(numCfg.isAutoSize).toBe(false);
     expect(numCfg.mapHeight).toBe(270);
+  });
+
+  it("subtracts header height from mapHeight when title is configured", () => {
+    const titledCfg = new MapConfig({ x: 0.1, y: 0.1, title: "My Map", card_size: 5 });
+    expect(titledCfg.hasTitle).toBe(true);
+    expect(titledCfg.mapHeight).toBe(192);
+  });
+});
+
+describe("MapConfig clustering, layers, theme, and history options", () => {
+  it("supports cluster_markers defaults, booleans, and 'auto'", () => {
+    expect(new MapConfig({ x: 0.1, y: 0.1 }).clusterMarkers).toBe(false);
+    expect(new MapConfig({ x: 0.1, y: 0.1, cluster_markers: true }).clusterMarkers).toBe(true);
+    expect(new MapConfig({ x: 0.1, y: 0.1, cluster_markers: "auto" }).clusterMarkers).toBe("auto");
+  });
+
+  it("normalizes theme_mode and falls back to auto on invalid values", () => {
+    expect(new MapConfig({ x: 0.1, y: 0.1, theme_mode: "dark" }).themeMode).toBe("dark");
+    expect(new MapConfig({ x: 0.1, y: 0.1, theme_mode: "light" }).themeMode).toBe("light");
+    expect(new MapConfig({ x: 0.1, y: 0.1, theme_mode: "invalid" }).themeMode).toBe("auto");
+  });
+
+  it("clears top-level historyStart/historyEnd when history_date_selection is enabled", () => {
+    const cfg = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      history_date_selection: true,
+      history_start: "2 hours ago",
+      history_end: "now",
+    });
+    expect(cfg.historyDateSelection).toBe(true);
+    expect(cfg.historyStart).toBeNull();
+    expect(cfg.historyEnd).toBeNull();
+  });
+
+  it("normalizes single-object wms, geojson, tile_layers, and plugins into arrays", () => {
+    const cfg = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      layer_control: true,
+      wms: { url: "https://wms.example.com", name: "Radar" },
+      geojson: { entity: "sensor.route" },
+      tile_layers: { url: "https://tiles.example.com/{z}/{x}/{y}.png", name: "Sat" },
+      plugins: { name: "custom", url: "/local/plugin.js", options: { key: "val" } },
+      entities: [{ entity: "person.a", history_show_line: true }],
+    });
+
+    expect(cfg.layerControl).toBe(true);
+    expect(cfg.wms).toHaveLength(1);
+    expect(cfg.geojson).toHaveLength(1);
+    expect(cfg.tileLayers).toHaveLength(1);
+    expect(cfg.plugins).toHaveLength(1);
+    expect(cfg.plugins[0].name).toBe("custom");
+    expect(cfg.plugins[0].options).toEqual({ key: "val" });
+    expect(cfg.entitiesWithShowPath).toEqual([]);
+  });
+
+  it("enables debug logging when debug: true is set", () => {
+    const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+    try {
+      new MapConfig({ x: 0.1, y: 0.1, debug: true });
+      expect(Logger.isDebugEnabled()).toBe(true);
+    } finally {
+      Logger._debugEnabled = false;
+      debugSpy.mockRestore();
+    }
+  });
+
+  it("throws from _setConfigWithDefault when both input and default are null", () => {
+    const cfg = new MapConfig({ x: 0.1, y: 0.1 });
+    expect(() => cfg._setConfigWithDefault(undefined, null)).toThrow("Missing key ");
   });
 });
