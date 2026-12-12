@@ -35,7 +35,9 @@ export default class LayerWithHistory extends Layer {
   updateLayer(date) {    
     // Force date to midnight. Some WMS services ignore requests for any other times.
     // Useful when using "days ago" etc, given that can be a specific time.
+    // Clone first so shared Date instances (e.g. from HaDateRangeService) are not mutated.
     if (this.config.historyForceMidnight) {
+      date = new Date(date.getTime());
       date.setUTCHours(0,0,0,0);
     }
 

@@ -113,7 +113,7 @@ export default class Entity {
 
   /** @returns {LatLng} */
   get latLng() {
-    if (this.config.fixedX && this.config.fixedY) {
+    if (this.config.fixedX != null && this.config.fixedY != null) {
       return new LatLng(this.config.fixedX, this.config.fixedY);
     }
 
@@ -122,7 +122,7 @@ export default class Entity {
     }
 
     // Do we have Lng/Lat directly?
-    if (this.attributes.latitude && this.attributes.longitude) {
+    if (this.attributes.latitude != null && this.attributes.longitude != null) {
       return new LatLng(this.attributes.latitude, this.attributes.longitude);
     }
 
@@ -133,7 +133,7 @@ export default class Entity {
     let subTrackerIds = this.attributes.device_trackers ?? []
     for (let t = 0; t < subTrackerIds.length; t++) {
       const entity = this.hass.states[subTrackerIds[t]];
-      if (entity?.attributes?.latitude && entity.attributes.longitude) {
+      if (entity?.attributes?.latitude != null && entity.attributes.longitude != null) {
         return new LatLng(entity.attributes.latitude, entity.attributes.longitude);
       }
     }
@@ -142,7 +142,7 @@ export default class Entity {
       return this._lastSetLatLng;
     }
 
-    if (this.config.fallbackX && this.config.fallbackY) {
+    if (this.config.fallbackX != null && this.config.fallbackY != null) {
       return new LatLng(this.config.fallbackX, this.config.fallbackY);
     }
 
@@ -158,15 +158,7 @@ export default class Entity {
       this.marker = this.createMapMarker();
 
       // Bind distance tooltip if configured
-      if (this.config.distanceEntity) {
-        this.marker.bindTooltip('', {
-          permanent: true,
-          direction: 'top',
-          offset: [0, -this.config.size / 2 - 5],
-          className: 'distance-tooltip'
-        });
-        this.updateDistanceTooltip(this.hass);
-      }
+      this._bindDistanceTooltip();
 
       if (clusterGroup) {
         Logger.debug("[Entity] Adding marker for " + this.id + " to cluster group");
@@ -209,18 +201,39 @@ export default class Entity {
   }
 
   /**
-   * Remove and rebuild the marker in place (preserving cluster membership).
+   * Bind the permanent distance tooltip when `distanceEntity` is configured.
    * @private
    */
-  _recreateMarker() {
-    const cg = this._clusterGroup;
-    this.marker.remove();
+  _bindDistanceTooltip() {
+    if (!this.config.distanceEntity || !this.marker) return;
+    this.marker.bindTooltip('', {
+      permanent: true,
+      direction: 'top',
+      offset: [0, -this.config.size / 2 - 5],
+      className: 'distance-tooltip'
+    });
+    this.updateDistanceTooltip(this.hass);
+  }
+
+  /**
+   * Remove and rebuild the marker in place (preserving cluster membership).
+   * @private
+   * @param {object|null} [clusterGroup]
+   */
+  _recreateMarker(clusterGroup = this._clusterGroup) {
+    if (clusterGroup && clusterGroup.hasLayer?.(this.marker)) {
+      clusterGroup.removeLayer(this.marker);
+    } else {
+      this.marker.remove();
+    }
     this.marker = this.createMapMarker();
-    if (cg) {
-      cg.addLayer(this.marker);
+    this._bindDistanceTooltip();
+    if (clusterGroup) {
+      clusterGroup.addLayer(this.marker);
     } else {
       this.marker.addTo(this.map);
     }
+    this._clusterGroup = clusterGroup;
     this._currentTitle = this.title;
     this._currentPlaceIcon = this.placeIcon;
   }
@@ -344,7 +357,7 @@ export default class Entity {
    * @returns {string} Formatted distance string
    */
   formatDistance(meters, unit) {
-    if (!meters || isNaN(meters)) return '';
+    if (meters === null || meters === undefined || meters === '' || isNaN(meters)) return '';
     const m = parseFloat(meters);
     
     if (unit === 'mi') {
@@ -382,6 +395,7 @@ export default class Entity {
     // Entity recovered a position after being unknown/unavailable.
     if (!this.marker && !this.config.geoJsonConfig?.hideMarker && this.latLng) {
       this.marker = this.createMapMarker();
+      this._bindDistanceTooltip();
       if (clusterGroup) {
         clusterGroup.addLayer(this.marker);
       } else {
@@ -389,6 +403,7 @@ export default class Entity {
       }
       this._lastSetLatLng = this.latLng;
       this._currentPlaceIcon = this.placeIcon;
+      this._clusterGroup = clusterGroup;
     }
 
     // Only update marker if it exists (not hidden by GeoJSON config)
@@ -399,19 +414,7 @@ export default class Entity {
       const placeIconChanged = this.placeIcon != this._currentPlaceIcon;
       if (titleChanged || placeIconChanged) {
         Logger.debug("[Entity] recreating marker for " + this.id + " (title/place change)");
-        // When recreating marker, we need to track if it was in a cluster
-        const wasInCluster = clusterGroup && clusterGroup.hasLayer(this.marker);
-        this.marker.remove();
-        this.marker = this.createMapMarker();
-        if (wasInCluster) {
-          clusterGroup.addLayer(this.marker);
-        } else if (clusterGroup) {
-          clusterGroup.addLayer(this.marker);
-        } else {
-          this.marker.addTo(this.map);
-        }
-        this._currentTitle = this.title;
-        this._currentPlaceIcon = this.placeIcon;
+        this._recreateMarker(clusterGroup);
       }
 
       if (this._markerEl) {
@@ -419,6 +422,7 @@ export default class Entity {
         this._markerEl.rotation = this.rotation;
       }
 
+      this.updateDistanceTooltip(this.hass);
       this.updateMarkerPosition();
     }
 

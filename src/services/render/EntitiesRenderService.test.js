@@ -806,13 +806,45 @@ describe("EntitiesRenderService", () => {
       expect(service._followPauseTimer).toBeNull();
       expect(updateSpy).toHaveBeenCalledTimes(1);
 
-      // Cleanup removes all listeners and cancels any pending timer
+      // Cleanup removes all listeners, cancels any pending timer, and cleans up entities
+      const entityCleanup = jest.fn();
+      service.entities = [{ cleanup: entityCleanup }];
       handlers.zoomstart();
       handlers.zoomend();
       expect(service._followPauseTimer).not.toBeNull();
       service.cleanup();
       expect(service._followPauseTimer).toBeNull();
       expect(map.off).toHaveBeenCalledTimes(6);
+      expect(entityCleanup).toHaveBeenCalledWith(service.markerClusterGroup);
+    });
+
+    it("updates entity._clusterGroup when toggleClustering enables and disables clustering", () => {
+      const mockClusterGroup = {
+        addLayer: jest.fn(),
+        clearLayers: jest.fn(),
+      };
+      const clusterSpy = jest.spyOn(L, 'markerClusterGroup').mockReturnValue(mockClusterGroup);
+      const map = {
+        addLayer: jest.fn(),
+        removeLayer: jest.fn(),
+        hasLayer: jest.fn(() => true),
+      };
+      const service = new EntitiesRenderService(map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false);
+      const marker = { addTo: jest.fn() };
+      const entity = { marker, _clusterGroup: null };
+      service.entities = [entity];
+
+      service.toggleClustering();
+      expect(service.clusterMarkers).toBe(true);
+      expect(entity._clusterGroup).toBe(mockClusterGroup);
+      expect(mockClusterGroup.addLayer).toHaveBeenCalledWith(marker);
+
+      map.hasLayer.mockReturnValue(false);
+      service.toggleClustering();
+      expect(service.clusterMarkers).toBe(false);
+      expect(entity._clusterGroup).toBeNull();
+      expect(marker.addTo).toHaveBeenCalledWith(map);
+      clusterSpy.mockRestore();
     });
   });
 });

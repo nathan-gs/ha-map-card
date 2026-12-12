@@ -193,5 +193,28 @@ describe('EntityHistoryManager', () => {
 
       expect(entityHistoryManager.update).toHaveBeenCalledTimes(1);
     });
+
+    it('should cancel pending debounced update and detach zoomend listener on cleanup()', () => {
+      entity.map.off = jest.fn();
+      const entry = { originalEntityId: entity.id };
+      entityHistoryManager.react(entry);
+
+      entityHistoryManager.cleanup();
+      jest.advanceTimersByTime(200);
+
+      expect(entityHistoryManager.update).not.toHaveBeenCalled();
+      expect(entity.map.off).toHaveBeenCalledWith('zoomend', entityHistoryManager.update, entityHistoryManager);
+      expect(entityHistoryManager.historyLayerGroup).toBeNull();
+      expect(entityHistoryManager.history).toBeNull();
+    });
+  });
+
+  describe('update guard', () => {
+    it('does nothing when historyLayerGroup is null', () => {
+      entityHistoryManager.historyLayerGroup = null;
+      entityHistoryManager.history = { update: jest.fn(() => []) };
+      entityHistoryManager.update();
+      expect(entityHistoryManager.history.update).not.toHaveBeenCalled();
+    });
   });
 });

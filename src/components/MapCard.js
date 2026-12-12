@@ -362,6 +362,7 @@ export default class MapCard extends LitElement {
     this.resizeObserver = undefined;
     this.historyService?.unsubscribe();
     this.dateRangeManager?.disconnect();
+    this.dateRangeManager = undefined;
     this.linkedEntityService?.disconnect();
     this.pluginsRenderService?.cleanup();
     this.tileLayersService?.cleanup?.();

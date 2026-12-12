@@ -151,7 +151,7 @@ export default class EntityHistoryManager {
   
 
   update() {
-    if(!this.hasHistory) {
+    if(!this.hasHistory || !this.historyLayerGroup) {
       return;
     }
     if (HaMapUtilities.isZooming(this.entity.map)) {
@@ -165,6 +165,11 @@ export default class EntityHistoryManager {
   }
 
   cleanup() {
+    if (this._updateTimeout) {
+      clearTimeout(this._updateTimeout);
+      this._updateTimeout = null;
+    }
+    this.entity.map?.off?.("zoomend", this.update, this);
     this.historyService.unsubscribeEntity(this.entity.id);
 
     if (this.historyLayerGroup) {

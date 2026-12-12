@@ -29,10 +29,10 @@ export default class HaLinkedEntityService {
         (message) => {
           let state = null;
 
-          if(message.a) state = message.a[entity].s; // new?
-          if(message.c) state = message.c[entity]['+'].s; // change?
+          if(message.a) state = message.a[entity]?.s; // new?
+          if(message.c) state = message.c[entity]?.['+']?.s; // change?
 
-          if(state) {
+          if(state != null && state !== '') {
             // If state is a number, attempt to parse as int, otherwise assume is and pass thru direct
             state = isNaN(state) ? state : parseInt(state);
 
@@ -72,7 +72,7 @@ export default class HaLinkedEntityService {
     // Unsub
     for (let [k, conn] of Object.entries(this.connections)) {
       k
-      conn.then(unsub => unsub());
+      conn?.then?.(unsub => unsub?.()).catch?.(() => {});
     }
 
     this.connections = {};

@@ -197,6 +197,9 @@ export default class EntitiesRenderService {
       this.map.off('dragend', this._scheduleResume);
       this.map.off('zoomend', this._scheduleResume);
     }
+    this.entities.forEach((entity) => {
+      entity.cleanup?.(this.markerClusterGroup);
+    });
   }
 
   async render(hass = this.hass) {
@@ -230,6 +233,7 @@ export default class EntitiesRenderService {
 
       // Move all markers to cluster group
       this.entities.forEach((entity) => {
+        entity._clusterGroup = this.markerClusterGroup;
         if (entity.marker && this.map.hasLayer(entity.marker)) {
           this.map.removeLayer(entity.marker);
           this.markerClusterGroup.addLayer(entity.marker);
@@ -245,6 +249,7 @@ export default class EntitiesRenderService {
 
       // Add all markers directly to map
       this.entities.forEach((entity) => {
+        entity._clusterGroup = null;
         if (entity.marker && !this.map.hasLayer(entity.marker)) {
           entity.marker.addTo(this.map);
         }

@@ -468,17 +468,21 @@ describe('MapCard', () => {
       expect(card.tileLayersService.setDarkMode).toHaveBeenCalledWith(true);
     });
 
-    it('cleans up baseLayer and tileLayersService on teardown', () => {
+    it('cleans up baseLayer, tileLayersService, and dateRangeManager on teardown', () => {
       const cleanup = jest.fn();
       const tileCleanup = jest.fn();
+      const dateRangeDisconnect = jest.fn();
       card.baseLayer = { cleanup };
       card.tileLayersService = { cleanup: tileCleanup };
+      card.dateRangeManager = { disconnect: dateRangeDisconnect };
       card.map = { remove: jest.fn() };
 
       card._teardown();
 
       expect(cleanup).toHaveBeenCalledTimes(1);
       expect(tileCleanup).toHaveBeenCalledTimes(1);
+      expect(dateRangeDisconnect).toHaveBeenCalledTimes(1);
+      expect(card.dateRangeManager).toBeUndefined();
       expect(card.baseLayer).toBeUndefined();
       expect(card.map).toBeUndefined();
     });

@@ -42,4 +42,35 @@ describe("EntityConfig", () => {
 
     });
   });
+
+  describe("parseAction", () => {
+    it("parses more-info, none, navigate, url, and call-service actions", () => {
+      const make = (tap_action) => new EntityConfig({ entity: "person.a", tap_action }, defaults).tapAction;
+
+      expect(make({ action: "more-info" })).toEqual({ action: "more-info" });
+      expect(make({ action: "none" })).toEqual({ action: "none" });
+      expect(make({ action: "navigate", navigation_path: "/lovelace/0" })).toEqual({
+        action: "navigate",
+        navigation_path: "/lovelace/0",
+      });
+      expect(make({ action: "url", url_path: "https://example.com" })).toEqual({
+        action: "url",
+        url_path: "https://example.com",
+      });
+      expect(make({ action: "call-service", service: "light.turn_on", data: { entity_id: "light.a" } })).toEqual({
+        action: "call-service",
+        service: "light.turn_on",
+        data: { entity_id: "light.a" },
+      });
+    });
+
+    it("throws on missing required action properties or unknown action", () => {
+      const make = (tap_action) => () => new EntityConfig({ entity: "person.a", tap_action }, defaults);
+
+      expect(make({ action: "navigate" })).toThrow("'navigation_path' is required");
+      expect(make({ action: "url" })).toThrow("'url_path' is required");
+      expect(make({ action: "call-service" })).toThrow("'service' is required");
+      expect(make({ action: "bogus" })).toThrow('Unknown tap action "bogus"');
+    });
+  });
 });

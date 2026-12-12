@@ -44,15 +44,45 @@ describe("LayerWithHistory", () => {
     expect(new LayerWithHistory('tile', new LayerConfig(), {}, {}, {}, {} ).render).toBeDefined();
   });
 
-  it('should if historyForceMidnight is set, set it to midnight', () => {
+  it('should if historyForceMidnight is set, set options to midnight without mutating caller Date', () => {
     const layerWithHistory = new LayerWithHistory('wms', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, mockDateRangeManager);
     const date = new Date('2023-10-05T14:48:00Z');
     layerWithHistory.updateLayer(date);
 
-    expect(date.getUTCHours()).toBe(0);
-    expect(date.getUTCMinutes()).toBe(0);
-    expect(date.getUTCSeconds()).toBe(0);
-    expect(date.getUTCMilliseconds()).toBe(0);
+    expect(layerWithHistory.options.TIME).toBe('2023-10-05T00:00:00.000Z');
+    expect(date.getUTCHours()).toBe(14);
+    expect(date.getUTCMinutes()).toBe(48);
+  });
+
+  it('should handle fixed historyStart and custom historySource in render()', () => {
+    const fixedConfig = {
+      historyForceMidnight: false,
+      historyProperty: 'TIME',
+      historySource: 'auto',
+      url: 'test-url',
+      historyStart: '2023-10-05T14:00:00Z',
+      options: {},
+    };
+    const fixedLayer = new LayerWithHistory('tile', fixedConfig, mockMap, mockUrlResolver, mockLinkedEntityService, null);
+    fixedLayer.updateLayer = jest.fn();
+    fixedLayer.render();
+    expect(fixedLayer.updateLayer).toHaveBeenCalledWith(new Date('2023-10-05T14:00:00Z'));
+
+    const customConfig = {
+      historyForceMidnight: false,
+      historyProperty: 'TIME',
+      historySource: 'input_datetime.radar',
+      historySourceSuffix: '',
+      url: 'test-url',
+      options: {},
+    };
+    const customLayer = new LayerWithHistory('wms', customConfig, mockMap, mockUrlResolver, mockLinkedEntityService, null);
+    customLayer.updateLayer = jest.fn();
+    customLayer.render();
+    expect(mockLinkedEntityService.onStateChange).toHaveBeenCalledWith('input_datetime.radar', expect.any(Function));
+    const cb = mockLinkedEntityService.onStateChange.mock.calls[0][1];
+    cb('2023-10-05T12:00:00Z');
+    expect(customLayer.updateLayer).toHaveBeenCalledWith(new Date('2023-10-05T12:00:00Z'));
   });
 
   it('should if a historyStart entity is defined, use the LinkedEntityService', () => {

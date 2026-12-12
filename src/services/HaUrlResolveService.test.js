@@ -71,6 +71,18 @@ describe("HaUrlResolveService", () => {
 
       expect(haUrlResolveService.resolveUrl(url)).toBe("http://localhost:8123/off/test");
     });
+
+    it("should resolve numeric 0 from linkedEntityService instead of falling back to hass.states", () => {
+      const hass = {
+        states: {
+          "sensor.offset": { state: "5" },
+        },
+      };
+      const haUrlResolveService = new HaUrlResolveService(hass, {});
+      haUrlResolveService.states = { "sensor.offset": 0 };
+      const url = "http://localhost:8123/{{ states('sensor.offset') }}/tiles";
+      expect(haUrlResolveService.resolveUrl(url)).toBe("http://localhost:8123/0/tiles");
+    });
   });
 
   describe("resolveEntities", () => {
@@ -141,6 +153,26 @@ describe("HaUrlResolveService", () => {
       haUrlResolveService.registerLayer(layer3, "http://localhost:8123/{{ states('sensor.myOtherSensor') }}/test");
       expect(haUrlResolveService.entityLayers["sensor.myOtherSensor"].layers.size).toBe(1);
       expect(Object.keys(haUrlResolveService.entityLayers).length).toBe(2);
+    });
+
+    it("should deregister a registered layer without throwing and keep other layers", () => {
+      let stateCb;
+      const linkedEntityService = {
+        onStateChange: jest.fn((entity, cb) => { stateCb = cb; }),
+      };
+      const haUrlResolveService = new HaUrlResolveService({ states: {} }, linkedEntityService);
+      const layer1 = { setUrl: jest.fn() };
+      const layer2 = { setUrl: jest.fn() };
+
+      haUrlResolveService.registerLayer(layer1, "http://localhost:8123/{{ states('sensor.mySensor') }}/a");
+      haUrlResolveService.registerLayer(layer2, "http://localhost:8123/{{ states('sensor.mySensor') }}/b");
+
+      haUrlResolveService.deregisterLayer(layer1);
+      expect(haUrlResolveService.entityLayers["sensor.mySensor"].layers.size).toBe(1);
+
+      stateCb("v2");
+      expect(layer1.setUrl).not.toHaveBeenCalled();
+      expect(layer2.setUrl).toHaveBeenCalledWith("http://localhost:8123/v2/b");
     });
   });
 });
