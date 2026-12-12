@@ -18,6 +18,7 @@ export default class PluginsRenderService {
     this.hass = hass;
     this.pluginsConfig = pluginsConfig;
     this.plugins = new Map();
+    this._destroyed = false;
   }
 
   // Asynchronously load and set up all plugins
@@ -37,6 +38,7 @@ export default class PluginsRenderService {
 
   // called by MapCard.disconnectedCallback to deregister plugins
   cleanup() {
+    this._destroyed = true;
     this.plugins.forEach((pluginInstance, pluginName) => {
       Logger.debug(`[PluginsRenderService] Destroying plugin ${pluginName}`);
 
@@ -61,8 +63,7 @@ export default class PluginsRenderService {
 
       let url = config.url;
       if (url === undefined && config.hacs) {
-        const module = document.querySelectorAll("script[src][type='module']")
-            .values()
+        const module = Array.from(document.querySelectorAll("script[src][type='module']"))
             .find(m => new URL(m.src).pathname.includes(`/hacsfiles/${config.hacs.module}/${config.hacs.file}`));
 
         if (!module) {
@@ -75,6 +76,9 @@ export default class PluginsRenderService {
 
       // Dynamically import the plugin module from the URL
       const module = await import(url);
+      if (this._destroyed) {
+        return;
+      }
 
       const pluginFactory = module.default;
 
@@ -88,6 +92,10 @@ export default class PluginsRenderService {
       }
 
       await pluginInstance.init();
+      if (this._destroyed) {
+        pluginInstance.destroy();
+        return;
+      }
 
       // Add the loaded plugin instance to the plugins map
       this.plugins.set(config.name, pluginInstance);

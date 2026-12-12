@@ -32,10 +32,17 @@ export default class LayerWithHistory extends Layer {
     this.dateRangeManager = dateRangeManager;
   }
 
-  updateLayer(date) {    
+  updateLayer(date) {
+    if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
+      Logger.warn(`[LayerWithHistory]: Invalid date for layer ${this.config.url}: ${date}`);
+      return;
+    }
+
     // Force date to midnight. Some WMS services ignore requests for any other times.
     // Useful when using "days ago" etc, given that can be a specific time.
+    // Clone first so shared Date instances (e.g. from HaDateRangeService) are not mutated.
     if (this.config.historyForceMidnight) {
+      date = new Date(date.getTime());
       date.setUTCHours(0,0,0,0);
     }
 
@@ -48,9 +55,7 @@ export default class LayerWithHistory extends Layer {
       new TileLayer(this.url, this.options).addTo(this.map);
 
     // When its ready, remove the old one.
-    newLayer.on('load', () => {
-      newLayer.off();// remove events
-      
+    newLayer.once('load', () => {
       if(this.layer) {
         this.map.removeLayer(this.layer);
         this.urlResolver.deregisterLayer(this.layer);
@@ -91,8 +96,12 @@ export default class LayerWithHistory extends Layer {
           this.linkedEntityService.onStateChange(
             entity,
             (newState) => {
-              const date = HaMapUtilities.getEntityHistoryDate(newState, historyStart['suffix']);
-              this.updateLayer(date);
+              try {
+                const date = HaMapUtilities.getEntityHistoryDate(newState, historyStart['suffix']);
+                this.updateLayer(date);
+              } catch (e) {
+                Logger.warn(`[LayerWithHistory]: Invalid history_start state "${newState}" from ${entity}`, e);
+              }
             }
           );  
         } else {
@@ -114,8 +123,12 @@ export default class LayerWithHistory extends Layer {
       this.linkedEntityService.onStateChange(
         this.config.historySource, // Must provide a date.
         (newState) => {
-          const date = HaMapUtilities.getEntityHistoryDate(newState, this.config.historySourceSuffix);
-          this.updateLayer(date);
+          try {
+            const date = HaMapUtilities.getEntityHistoryDate(newState, this.config.historySourceSuffix);
+            this.updateLayer(date);
+          } catch (e) {
+            Logger.warn(`[LayerWithHistory]: Invalid history source state "${newState}" from ${this.config.historySource}`, e);
+          }
         }
       );
     }

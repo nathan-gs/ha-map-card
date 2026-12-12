@@ -92,7 +92,9 @@ export default class Entity {
 
   /** @returns {object} */
   get state() {
-    return this.hass.formatEntityState(this.hass.states[this.id], this.currentTimelineEntry?.state.s) ?? this.hass.formatEntityState(this.hass.states[this.id]);
+    const stateObj = this.hass?.states?.[this.id];
+    if (!stateObj) return "";
+    return this.hass.formatEntityState(stateObj, this.currentTimelineEntry?.state.s) ?? this.hass.formatEntityState(stateObj);
   }
 
   /** @returns {{[key: string]: object}} */
@@ -113,7 +115,7 @@ export default class Entity {
 
   /** @returns {LatLng} */
   get latLng() {
-    if (this.config.fixedX && this.config.fixedY) {
+    if (this.config.fixedX != null && this.config.fixedY != null) {
       return new LatLng(this.config.fixedX, this.config.fixedY);
     }
 
@@ -122,7 +124,7 @@ export default class Entity {
     }
 
     // Do we have Lng/Lat directly?
-    if (this.attributes.latitude && this.attributes.longitude) {
+    if (this.attributes.latitude != null && this.attributes.longitude != null) {
       return new LatLng(this.attributes.latitude, this.attributes.longitude);
     }
 
@@ -133,7 +135,7 @@ export default class Entity {
     let subTrackerIds = this.attributes.device_trackers ?? []
     for (let t = 0; t < subTrackerIds.length; t++) {
       const entity = this.hass.states[subTrackerIds[t]];
-      if (entity?.attributes?.latitude && entity.attributes.longitude) {
+      if (entity?.attributes?.latitude != null && entity.attributes.longitude != null) {
         return new LatLng(entity.attributes.latitude, entity.attributes.longitude);
       }
     }
@@ -142,7 +144,7 @@ export default class Entity {
       return this._lastSetLatLng;
     }
 
-    if (this.config.fallbackX && this.config.fallbackY) {
+    if (this.config.fallbackX != null && this.config.fallbackY != null) {
       return new LatLng(this.config.fallbackX, this.config.fallbackY);
     }
 
@@ -158,15 +160,7 @@ export default class Entity {
       this.marker = this.createMapMarker();
 
       // Bind distance tooltip if configured
-      if (this.config.distanceEntity) {
-        this.marker.bindTooltip('', {
-          permanent: true,
-          direction: 'top',
-          offset: [0, -this.config.size / 2 - 5],
-          className: 'distance-tooltip'
-        });
-        this.updateDistanceTooltip(this.hass);
-      }
+      this._bindDistanceTooltip();
 
       if (clusterGroup) {
         Logger.debug("[Entity] Adding marker for " + this.id + " to cluster group");
@@ -180,28 +174,7 @@ export default class Entity {
       // Track the current place so update() can recreate the pill on zone change
       this._currentPlaceIcon = this.placeIcon;
       this._clusterGroup = clusterGroup;
-      // For `display: pill`, the offset callout + leader only show at/above
-      // pillCalloutMinZoom; recreate the marker when zoom crosses that boundary
-      // so it isn't obtrusive when zoomed out region-wide.
-      if (this.display == "pill") {
-        this._calloutActive = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
-        this._onZoomEnd = () => {
-          if (!this.marker) return;
-          const active = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
-          if (active !== this._calloutActive) {
-            this._calloutActive = active;
-            this._recreateMarker();
-          }
-        };
-        // Wait until Leaflet finishes its initial load before attaching zoomend:
-        // _resetView fires zoomend before load, and removing an unmounted marker
-        // mid-_resetView aborts load and leaves tiles and markers blank (#231).
-        this.map.whenReady(() => {
-          if (!this.marker) return;
-          this._onZoomEnd();
-          this.map.on("zoomend", this._onZoomEnd);
-        });
-      }
+      this._setupPillZoomListener();
     }
     this.historyManager.setup();
     this.circle.setup();
@@ -209,18 +182,66 @@ export default class Entity {
   }
 
   /**
-   * Remove and rebuild the marker in place (preserving cluster membership).
+   * Attach zoomend listener for `display: pill` so callout toggles at `pillCalloutMinZoom`.
    * @private
    */
-  _recreateMarker() {
-    const cg = this._clusterGroup;
-    this.marker.remove();
+  _setupPillZoomListener() {
+    if (this.display != "pill" || this._onZoomEnd) {
+      return;
+    }
+    this._calloutActive = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
+    this._onZoomEnd = () => {
+      if (!this.marker) return;
+      const active = Boolean(this.placeIcon) && this.map.getZoom() >= this.config.pillCalloutMinZoom;
+      if (active !== this._calloutActive) {
+        this._calloutActive = active;
+        this._recreateMarker();
+      }
+    };
+    // Wait until Leaflet finishes its initial load before attaching zoomend:
+    // _resetView fires zoomend before load, and removing an unmounted marker
+    // mid-_resetView aborts load and leaves tiles and markers blank (#231).
+    this.map.whenReady(() => {
+      if (!this.marker) return;
+      this._onZoomEnd();
+      this.map.on("zoomend", this._onZoomEnd);
+    });
+  }
+
+  /**
+   * Bind the permanent distance tooltip when `distanceEntity` is configured.
+   * @private
+   */
+  _bindDistanceTooltip() {
+    if (!this.config.distanceEntity || !this.marker) return;
+    this.marker.bindTooltip('', {
+      permanent: true,
+      direction: 'top',
+      offset: [0, -this.config.size / 2 - 5],
+      className: 'distance-tooltip'
+    });
+    this.updateDistanceTooltip(this.hass);
+  }
+
+  /**
+   * Remove and rebuild the marker in place (preserving cluster membership).
+   * @private
+   * @param {object|null} [clusterGroup]
+   */
+  _recreateMarker(clusterGroup = this._clusterGroup) {
+    if (clusterGroup && clusterGroup.hasLayer?.(this.marker)) {
+      clusterGroup.removeLayer(this.marker);
+    } else {
+      this.marker.remove();
+    }
     this.marker = this.createMapMarker();
-    if (cg) {
-      cg.addLayer(this.marker);
+    this._bindDistanceTooltip();
+    if (clusterGroup) {
+      clusterGroup.addLayer(this.marker);
     } else {
       this.marker.addTo(this.map);
     }
+    this._clusterGroup = clusterGroup;
     this._currentTitle = this.title;
     this._currentPlaceIcon = this.placeIcon;
   }
@@ -247,7 +268,8 @@ export default class Entity {
       return this.state;
     }
     if (this.display == "attribute") {
-      return this.hass.formatEntityAttributeValue(this.hass.states[this.id], this.config.attribute);
+      const stateObj = this.hass?.states?.[this.id];
+      return stateObj ? this.hass.formatEntityAttributeValue(stateObj, this.config.attribute) : "";
     }
     const title = this.friendlyName;
     if (title.length < 5) {
@@ -344,7 +366,7 @@ export default class Entity {
    * @returns {string} Formatted distance string
    */
   formatDistance(meters, unit) {
-    if (!meters || isNaN(meters)) return '';
+    if (meters === null || meters === undefined || meters === '' || isNaN(meters)) return '';
     const m = parseFloat(meters);
     
     if (unit === 'mi') {
@@ -382,6 +404,7 @@ export default class Entity {
     // Entity recovered a position after being unknown/unavailable.
     if (!this.marker && !this.config.geoJsonConfig?.hideMarker && this.latLng) {
       this.marker = this.createMapMarker();
+      this._bindDistanceTooltip();
       if (clusterGroup) {
         clusterGroup.addLayer(this.marker);
       } else {
@@ -389,6 +412,8 @@ export default class Entity {
       }
       this._lastSetLatLng = this.latLng;
       this._currentPlaceIcon = this.placeIcon;
+      this._clusterGroup = clusterGroup;
+      this._setupPillZoomListener();
     }
 
     // Only update marker if it exists (not hidden by GeoJSON config)
@@ -399,19 +424,7 @@ export default class Entity {
       const placeIconChanged = this.placeIcon != this._currentPlaceIcon;
       if (titleChanged || placeIconChanged) {
         Logger.debug("[Entity] recreating marker for " + this.id + " (title/place change)");
-        // When recreating marker, we need to track if it was in a cluster
-        const wasInCluster = clusterGroup && clusterGroup.hasLayer(this.marker);
-        this.marker.remove();
-        this.marker = this.createMapMarker();
-        if (wasInCluster) {
-          clusterGroup.addLayer(this.marker);
-        } else if (clusterGroup) {
-          clusterGroup.addLayer(this.marker);
-        } else {
-          this.marker.addTo(this.map);
-        }
-        this._currentTitle = this.title;
-        this._currentPlaceIcon = this.placeIcon;
+        this._recreateMarker(clusterGroup);
       }
 
       if (this._markerEl) {
@@ -419,6 +432,7 @@ export default class Entity {
         this._markerEl.rotation = this.rotation;
       }
 
+      this.updateDistanceTooltip(this.hass);
       this.updateMarkerPosition();
     }
 

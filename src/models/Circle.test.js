@@ -122,4 +122,28 @@ describe('Circle', () => {
       expect(circle.circle.getRadius()).toBe(50);
     });
   });
+
+  describe('radiusLog', () => {
+    it('logs only the matching radius source when debug is enabled', () => {
+      circle.config.source = "config";
+      Logger.debug.mockClear();
+      circle.radiusLog();
+      expect(Logger.debug).toHaveBeenCalledTimes(1);
+      expect(Logger.debug).toHaveBeenCalledWith(expect.stringContaining("using config"));
+
+      circle.config.source = "auto";
+      entity.attributes = { gps_accuracy: 25, radius: 100 };
+      Logger.debug.mockClear();
+      circle.radiusLog();
+      expect(Logger.debug).toHaveBeenCalledTimes(1);
+      expect(Logger.debug).toHaveBeenCalledWith(expect.stringContaining("gps_accuracy"));
+
+      entity.attributes = {};
+      circle.config.radius = 0;
+      Logger.debug.mockClear();
+      circle.radiusLog();
+      expect(Logger.debug).toHaveBeenCalledTimes(1);
+      expect(Logger.debug).toHaveBeenCalledWith(expect.stringContaining("falling back to 0"));
+    });
+  });
 });

@@ -31,7 +31,7 @@ export default class GeoJsonLayerConfig {
     this.url = config.url || null;
     this.attribute = config.attribute || null;
     this.color = config.color || '#3388ff';
-    this.width = config.width || 3;
+    this.width = config.width ?? 3;
     this.fillColor = config.fill_color || config.color || '#3388ff';
     this.fillOpacity = config.fill_opacity ?? 0.2;
     this.opacity = config.opacity ?? 1.0;

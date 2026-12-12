@@ -11,6 +11,8 @@ export default class InitialViewRenderService {
   entitiesRenderService;
   /** @type {Map} */
   map;
+  /** @type {ResizeObserver|null} */
+  _resizeObserver = null;
 
   constructor(map, config, hass, entitiesRenderService) {
     this.map = map;
@@ -25,6 +27,8 @@ export default class InitialViewRenderService {
 
     if (!container) return;
 
+    this.cleanup();
+
     // If the container is already sized, apply the view immediately. Otherwise,
     // use a one-shot ResizeObserver to wait for the browser to lay out the
     // container, then apply the view once real dimensions are available.
@@ -33,6 +37,9 @@ export default class InitialViewRenderService {
     } else {
       const observer = new ResizeObserver(() => {
         observer.disconnect();
+        if (this._resizeObserver === observer) {
+          this._resizeObserver = null;
+        }
         try {
           if (this.map?.getContainer()?.isConnected) {
             this.map.invalidateSize();
@@ -42,7 +49,15 @@ export default class InitialViewRenderService {
           Logger.debug("[InitialViewRenderService] Map no longer available, skipping initial view", e);
         }
       });
+      this._resizeObserver = observer;
       observer.observe(container);
+    }
+  }
+
+  cleanup() {
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
     }
   }
 
@@ -57,7 +72,11 @@ export default class InitialViewRenderService {
     this.entitiesRenderService.setInitialView();
   }
 
-  render() { }
+  render(hass) {
+    if (hass) {
+      this.hass = hass;
+    }
+  }
 
   /**
    * Get latLng based on configuration

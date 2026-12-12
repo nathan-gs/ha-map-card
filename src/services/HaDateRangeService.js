@@ -14,6 +14,8 @@ export default class HaDateRangeService {
   pollStartAt;
 
   connection;
+  _pollTimeout = null;
+  _disconnected = false;
   
   constructor(hass) {
     // Store ref to HASS
@@ -41,6 +43,9 @@ export default class HaDateRangeService {
   // Wait for energyCollection to become available.
   getEnergyDataCollectionPoll(complete)
   {
+      if (this._disconnected) {
+        return;
+      }
       let energyCollection = null;
       // Has HA inited collection
       if (this.hass.connection['_energy']) {
@@ -55,7 +60,7 @@ export default class HaDateRangeService {
       } else if (Date.now() - this.pollStartAt > this.TIMEOUT) {
         Logger.error('Unable to connect to energy date selector. Make sure to add a `type: energy-date-selection` card to this screen.');
       } else {
-        setTimeout(() => this.getEnergyDataCollectionPoll(complete), 100);
+        this._pollTimeout = setTimeout(() => this.getEnergyDataCollectionPoll(complete), 100);
       }
   };
 
@@ -65,6 +70,11 @@ export default class HaDateRangeService {
   }
 
   disconnect(){
+     this._disconnected = true;
+     if (this._pollTimeout) {
+       clearTimeout(this._pollTimeout);
+       this._pollTimeout = null;
+     }
      this.listeners = [];
      // Unsub
      if(this.connection) this.connection();

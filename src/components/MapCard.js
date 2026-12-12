@@ -131,7 +131,7 @@ export default class MapCard extends LitElement {
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
       this.entitiesRenderService.render(this.hass);
-      this.initialViewRenderService.render();
+      this.initialViewRenderService.render(this.hass);
 
       if (!this.hasError && this.hadError) {
         HaMapUtilities.removeWarningOnMap(this.map, "Error found, check Console");
@@ -179,11 +179,11 @@ export default class MapCard extends LitElement {
   }
 
   _fitMap() {
-    this.initialViewRenderService.setup();
+    this.initialViewRenderService?.setup();
   }
 
   _toggleClustering() {
-    this.entitiesRenderService.toggleClustering();
+    this.entitiesRenderService?.toggleClustering();
   }
 
   // Stop touchstart from bubbling out of the map container to HA's
@@ -289,6 +289,9 @@ export default class MapCard extends LitElement {
         this.hass,
         changedEntityIds
       );
+      if (this.initialViewRenderService) {
+        this.initialViewRenderService.config = newMapConfig;
+      }
 
       this.setupNeeded = false;
       return;
@@ -308,11 +311,11 @@ export default class MapCard extends LitElement {
 
   _getChangedEntityIds(oldEntities, newEntities) {
     const oldById = new Map(
-      oldEntities.map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(oldEntities).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const newById = new Map(
-      newEntities.map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(newEntities).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const allIds = new Set([
@@ -362,11 +365,13 @@ export default class MapCard extends LitElement {
     this.resizeObserver = undefined;
     this.historyService?.unsubscribe();
     this.dateRangeManager?.disconnect();
+    this.dateRangeManager = undefined;
     this.linkedEntityService?.disconnect();
     this.pluginsRenderService?.cleanup();
     this.tileLayersService?.cleanup?.();
     this.geoJsonRenderService?.cleanup();
     this.entitiesRenderService?.cleanup();
+    this.initialViewRenderService?.cleanup?.();
     this.baseLayer?.cleanup();
     this.baseLayer = undefined;
     this.map.remove();
@@ -383,9 +388,10 @@ export default class MapCard extends LitElement {
   }
 
   _isDarkMode() {
+    const mode = this.themeMode ?? this._config?.themeMode;
     return (
-      this.themeMode === "dark" ||
-      (this.themeMode === "auto" && Boolean(this.hass?.themes?.darkMode))
+      mode === "dark" ||
+      (mode === "auto" && Boolean(this.hass?.themes?.darkMode))
     );
   }
 

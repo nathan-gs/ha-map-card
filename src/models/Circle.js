@@ -41,19 +41,24 @@ export default class Circle {
     if(Logger.isDebugEnabled()) {
       if(this.config.source == "config") {
         Logger.debug(`[Circle]: for ${this.entity.id}, using config, resulting in: ${this.config.radius}`);
+        return;
       }
       const attributes = this.entity.attributes;
       if(this.config.source == "attribute") {
         Logger.debug(`[Circle]: for ${this.entity.id}, using attribute (${this.config.attribute}), resulting in: ${attributes[this.config.attribute]}`);
+        return;
       }
       if(attributes.gps_accuracy) {
         Logger.debug(`[Circle]: for ${this.entity.id}, using auto, with gps_accuracy, resulting in: ${attributes.gps_accuracy}`);
+        return;
       }
       if(attributes.radius) {
         Logger.debug(`[Circle]: for ${this.entity.id}, using auto, with radius, resulting in: ${attributes.radius}`);
+        return;
       }
       if(this.config.radius > 0) {
         Logger.debug(`[Circle]: for ${this.entity.id}, using auto, with a radius defined in config, resulting in: ${this.config.radius}`);
+        return;
       }
       Logger.debug(`[Circle]: No radius, falling back to 0`);
     }

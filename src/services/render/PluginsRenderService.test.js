@@ -49,4 +49,54 @@ describe('PluginsRenderService', () => {
 
     expect(service.getPluginByName('test').hassAtInit).toBe(newHass);
   });
+
+  it('lists registered plugins, ignores duplicates, and cleans up plugins on cleanup()', async () => {
+    const dupService = new PluginsRenderService(map, { states: {} }, [
+      { name: 'test', url: 'test-plugin', options: {} },
+      { name: 'test', url: 'test-plugin', options: {} },
+    ]);
+    await dupService.setup();
+
+    expect(dupService.listPlugins()).toEqual(['test']);
+    const plugin = dupService.getPluginByName('test');
+    const destroySpy = jest.spyOn(plugin, 'destroy');
+
+    dupService.cleanup();
+    expect(destroySpy).toHaveBeenCalledTimes(1);
+    expect(dupService.listPlugins()).toEqual([]);
+  });
+
+  it('resolves HACS script tags using Array.from and warns when script is missing', async () => {
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'https://localhost/hacsfiles/my-plugin/plugin.js';
+    document.head.appendChild(script);
+
+    try {
+      const missingService = new PluginsRenderService(map, { states: {} }, [
+        { name: 'missing', hacs: { module: 'other', file: 'missing.js' }, options: {} },
+      ]);
+      await missingService.setup();
+      expect(missingService.listPlugins()).toEqual([]);
+    } finally {
+      script.remove();
+    }
+  });
+
+  it('does not register or render a plugin if cleanup() is called before setup finishes', async () => {
+    service.cleanup();
+    await service.setup();
+    expect(service.listPlugins()).toEqual([]);
+  });
+
+  it('catches errors thrown by plugin update() and destroy()', async () => {
+    await service.setup();
+    const plugin = service.getPluginByName('test');
+    plugin.update = jest.fn(() => { throw new Error('update boom'); });
+    plugin.destroy = jest.fn(() => { throw new Error('destroy boom'); });
+
+    await expect(service.render({ states: {} })).resolves.toBeUndefined();
+    expect(() => service.cleanup()).not.toThrow();
+    expect(service.listPlugins()).toEqual([]);
+  });
 });

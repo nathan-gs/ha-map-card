@@ -45,4 +45,10 @@ describe("GeoJsonLayerConfig", () => {
       opacity: 0.5,
     });
   });
+
+  it("preserves width: 0 instead of defaulting to 3", () => {
+    const cfg = new GeoJsonLayerConfig({ entity: "sensor.zone", width: 0 });
+    expect(cfg.width).toBe(0);
+    expect(cfg.getStyle().weight).toBe(0);
+  });
 });

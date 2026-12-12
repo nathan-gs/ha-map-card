@@ -197,6 +197,9 @@ export default class EntitiesRenderService {
       this.map.off('dragend', this._scheduleResume);
       this.map.off('zoomend', this._scheduleResume);
     }
+    this.entities.forEach((entity) => {
+      entity.cleanup?.(this.markerClusterGroup);
+    });
   }
 
   async render(hass = this.hass) {
@@ -209,7 +212,9 @@ export default class EntitiesRenderService {
         if (this.hass) {
           ent.hass = this.hass;
         }
-        ent.update(this.markerClusterGroup);
+        Promise.resolve(ent.update(this.markerClusterGroup)).catch((e) => {
+          Logger.error("Entity: " + ent.id + " failed to update", e);
+        });
       } catch (e) {
         Logger.error("Entity: " + ent.id + " failed to update", e);
       }
@@ -230,6 +235,7 @@ export default class EntitiesRenderService {
 
       // Move all markers to cluster group
       this.entities.forEach((entity) => {
+        entity._clusterGroup = this.markerClusterGroup;
         if (entity.marker && this.map.hasLayer(entity.marker)) {
           this.map.removeLayer(entity.marker);
           this.markerClusterGroup.addLayer(entity.marker);
@@ -245,6 +251,7 @@ export default class EntitiesRenderService {
 
       // Add all markers directly to map
       this.entities.forEach((entity) => {
+        entity._clusterGroup = null;
         if (entity.marker && !this.map.hasLayer(entity.marker)) {
           entity.marker.addTo(this.map);
         }
@@ -254,7 +261,10 @@ export default class EntitiesRenderService {
 
   _resolveFocusCenter() {
     if (this.focusCenter?.entity && this.hass?.states?.[this.focusCenter.entity]) {
-      return HaMapUtilities.getEntityLatLng(this.focusCenter.entity, this.hass.states);
+      const entityCoords = HaMapUtilities.getEntityLatLng(this.focusCenter.entity, this.hass.states);
+      if (entityCoords) {
+        return entityCoords;
+      }
     }
     if (Number.isFinite(this.focusCenter?.x) && Number.isFinite(this.focusCenter?.y)) {
       return [this.focusCenter.x, this.focusCenter.y];

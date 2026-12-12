@@ -32,6 +32,19 @@ describe('HaMapUtilities', () => {
       expect(diffMs).toBeLessThanOrEqual(2 * 3600 * 1000 + 1000);
     });
 
+    it('parses relative time strings with uppercase units, extra spaces, and all units', () => {
+      const now = Date.now();
+      const upper = HaMapUtilities.convertToAbsoluteDate('2  HOURS ago');
+      expect(now - upper.getTime()).toBeGreaterThanOrEqual(2 * 3600 * 1000 - 1000);
+
+      expect(now - HaMapUtilities.convertToAbsoluteDate('30 seconds ago').getTime()).toBeGreaterThanOrEqual(29000);
+      expect(now - HaMapUtilities.convertToAbsoluteDate('5 minutes ago').getTime()).toBeGreaterThanOrEqual(5 * 60 * 1000 - 1000);
+      expect(now - HaMapUtilities.convertToAbsoluteDate('2 days ago').getTime()).toBeGreaterThanOrEqual(2 * 86400 * 1000 - 5000);
+      expect(now - HaMapUtilities.convertToAbsoluteDate('1 week ago').getTime()).toBeGreaterThanOrEqual(7 * 86400 * 1000 - 5000);
+      expect(HaMapUtilities.convertToAbsoluteDate('1 month ago').getTime()).toBeLessThan(now - 27 * 86400 * 1000);
+      expect(HaMapUtilities.convertToAbsoluteDate('1 year ago').getTime()).toBeLessThan(now - 360 * 86400 * 1000);
+    });
+
     it('parses ISO dates and throws on invalid input', () => {
       expect(HaMapUtilities.convertToAbsoluteDate('2026-01-15T12:00:00Z').toISOString()).toBe('2026-01-15T12:00:00.000Z');
       expect(() => HaMapUtilities.convertToAbsoluteDate('not-a-date')).toThrow(/Invalid input string/);
@@ -76,6 +89,17 @@ describe('HaMapUtilities', () => {
       expect(HaMapUtilities.getEntityLatLng('device_tracker.direct', states)).toEqual([10, 20]);
       expect(HaMapUtilities.getEntityLatLng('person.alice', states)).toEqual([10, 20]);
       expect(HaMapUtilities.getEntityLatLng('person.lost', states)).toBeNull();
+    });
+
+    it('handles 0 latitude/longitude and missing entities or sub-trackers safely', () => {
+      const states = {
+        'device_tracker.equator': { attributes: { latitude: 0, longitude: 0 } },
+        'person.greenwich': { attributes: { device_trackers: ['device_tracker.missing', 'device_tracker.equator'] } },
+      };
+
+      expect(HaMapUtilities.getEntityLatLng('device_tracker.equator', states)).toEqual([0, 0]);
+      expect(HaMapUtilities.getEntityLatLng('person.greenwich', states)).toEqual([0, 0]);
+      expect(HaMapUtilities.getEntityLatLng('person.nonexistent', states)).toBeNull();
     });
   });
 

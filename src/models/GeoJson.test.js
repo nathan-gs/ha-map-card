@@ -292,6 +292,17 @@ describe('GeoJson', () => {
 
       expect(tooltip).toBe('');
     });
+
+    it('should escape HTML special characters in keys and values to prevent XSS', () => {
+      const config = new GeoJsonConfig('zone_data', '#ff0000');
+      const geoJson = new GeoJson(config, mockEntity);
+
+      const tooltip = geoJson._createTooltipContent({
+        '<script>': '<img src=x onerror="alert(1)"> & \'test\'',
+      });
+
+      expect(tooltip).toBe('&lt;script&gt;: &lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;test&#39;');
+    });
   });
 
   describe('click handling', () => {

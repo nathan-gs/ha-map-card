@@ -26,7 +26,7 @@ export default class HaUrlResolveService {
    */
   resolveUrl(url) {
     return url.replace(/{{\s*states\(['"]([^'"]+)['"]\)\s*}}/g, (match, entityId) => {
-      if(this.states[entityId]) {
+      if(this.states[entityId] !== undefined) {
         Logger.debug(`[HaUrlResolveService]: ${entityId} resolving to ${this.states[entityId]} from HaLinkedEntityService`);
         return this.states[entityId];
       }
@@ -75,7 +75,9 @@ export default class HaUrlResolveService {
 
   deregisterLayer(layer) {
     Object.keys(this.entityLayers).forEach(entity => {
-      this.entityLayers[entity].layers = this.entityLayers[entity].layers.filter(layerUrl => layerUrl.layer !== layer);
+      this.entityLayers[entity].layers = new Set(
+        [...this.entityLayers[entity].layers].filter(layerUrl => layerUrl.layer !== layer)
+      );
     });
 
   }
