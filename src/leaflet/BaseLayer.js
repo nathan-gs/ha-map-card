@@ -22,6 +22,7 @@ export const CONTEXT_RESTORE_GRACE = 2000;
 const VIEWPORT_MARGIN = 200;
 
 let webGL2Supported;
+const styleCache = new Map();
 const activeVectorLayers = new Set();
 let activeOverlayContexts = 0;
 
@@ -80,28 +81,37 @@ export function releaseWebGLOverlaySlot() {
 
 /**
  * Probe WebGL2 support once and cache the result.
- * Rules out iOS below 15, older Android tablets, and blocklisted drivers.
+ * Uses the zero-cost `WebGL2RenderingContext` global check in real browsers so
+ * we don't spin up a throwaway GPU context or call `WEBGL_lose_context` (which
+ * logs "WebGL context was lost." in Firefox). Blocklisted drivers are still
+ * caught in `mountVectorLayer`'s try/catch and fall back to raster tiles.
  * @returns {boolean}
  */
 export function supportsWebGL2() {
   if (webGL2Supported === undefined) {
-    try {
-      const context = document.createElement("canvas").getContext("webgl2");
-      webGL2Supported = Boolean(context);
-      // Contexts are scarce; the probe must not keep one.
-      context?.getExtension("WEBGL_lose_context")?.loseContext();
-    } catch {
-      webGL2Supported = false;
+    if (typeof WebGL2RenderingContext !== "undefined") {
+      webGL2Supported = true;
+    } else {
+      try {
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("webgl2");
+        webGL2Supported = Boolean(context);
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch {
+        webGL2Supported = false;
+      }
     }
   }
   return webGL2Supported;
 }
 
 /**
- * Reset the cached WebGL2 probe result and active context pool (for unit tests).
+ * Reset the cached WebGL2 probe result, style cache, and active context pool (for unit tests).
  */
 export function resetWebGL2SupportCache() {
   webGL2Supported = undefined;
+  styleCache.clear();
   activeVectorLayers.clear();
   activeOverlayContexts = 0;
 }
@@ -157,19 +167,33 @@ function normalizeSpriteUrls(style, baseUrl) {
 
 /**
  * Load a MapLibre style specification from a URL or inline object.
+ * Caches in-flight and resolved style fetches by resolved URL across map cards.
  * @param {string|object} styleInput
  * @param {object} [urlResolver]
+ * @param {{ bypassCache?: boolean }} [options]
  * @returns {Promise<object>}
  */
-export async function loadStyle(styleInput, urlResolver) {
+export async function loadStyle(styleInput, urlResolver, { bypassCache = false } = {}) {
   if (typeof styleInput === "string") {
     const resolvedUrl = urlResolver ? urlResolver.resolveUrl(styleInput) : styleInput;
-    const response = await fetch(resolvedUrl);
-    if (!response.ok) {
-      throw new Error(`Failed to load vector style "${resolvedUrl}": ${response.status} ${response.statusText}`);
+    if (!bypassCache && styleCache.has(resolvedUrl)) {
+      return styleCache.get(resolvedUrl);
     }
-    const style = await response.json();
-    return normalizeSpriteUrls(style, new URL(resolvedUrl, location.href).href);
+    const promise = (async () => {
+      const response = await fetch(resolvedUrl);
+      if (!response.ok) {
+        throw new Error(`Failed to load vector style "${resolvedUrl}": ${response.status} ${response.statusText}`);
+      }
+      const style = await response.json();
+      return normalizeSpriteUrls(style, new URL(resolvedUrl, location.href).href);
+    })().catch((err) => {
+      if (styleCache.get(resolvedUrl) === promise) {
+        styleCache.delete(resolvedUrl);
+      }
+      throw err;
+    });
+    styleCache.set(resolvedUrl, promise);
+    return promise;
   }
 
   if (styleInput !== null && typeof styleInput === "object") {
@@ -425,7 +449,7 @@ export function createBaseLayer({
     requestedDarkMode = nextDarkMode;
     const request = ++latestRequest;
 
-    loadStyle(vectorStyle.getStyle(requestedDarkMode), urlResolver)
+    loadStyle(vectorStyle.getStyle(requestedDarkMode), urlResolver, { bypassCache: forceReload })
       .then((style) => {
         if (!destroyed && vector && request === latestRequest) {
           appliedDarkMode = requestedDarkMode;

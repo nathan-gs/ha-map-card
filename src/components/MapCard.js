@@ -12,6 +12,7 @@ import TileLayersService from '../services/render/TileLayersRenderService.js';
 import EntitiesRenderService from '../services/render/EntitiesRenderService.js';
 import InitialViewRenderService from '../services/render/InitialViewRenderService.js';
 import { createBaseLayer, MAP_MIN_ZOOM, MAP_MAX_ZOOM } from '../leaflet/BaseLayer.js';
+import { ensureMapTilesToken } from '../services/HaMapTilesTokenService.js';
 import PluginsRenderService from '../services/render/PluginsRenderService.js';
 import GeoJsonRenderService from '../services/render/GeoJsonRenderService.js';
 
@@ -106,6 +107,11 @@ export default class MapCard extends LitElement {
   };
 
   render() {
+    // Pre-fetch the map_tiles access token as soon as hass arrives so the WS
+    // roundtrip overlaps with initial Lit render and ResizeObserver layout.
+    if (this.setupNeeded && this.hass && (this._config?.vectorStyle || this._config?.vectorLayers?.length > 0)) {
+      ensureMapTilesToken(this.hass);
+    }
 
     // Never build a map on a card that is not in the page. Home Assistant can
     // still call setConfig on a card it has just replaced (a websocket
