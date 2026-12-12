@@ -40,6 +40,8 @@ export default class EntitiesRenderService {
   _followPauseTimer = null;
   /** @type {boolean} */
   _isAutoFitting = false;
+  /** @type {string|null} */
+  _lastFollowViewKey = null;
 
   /** @type {{entity?: string, x?: number, y?: number}|null} */
   focusCenter = null;
@@ -150,6 +152,7 @@ export default class EntitiesRenderService {
 
     this.entityConfigs = entityConfigs;
     this.entities = nextEntities;
+    this._lastFollowViewKey = null;
   }
 
   _setupFollowPauseListeners() {
@@ -219,7 +222,30 @@ export default class EntitiesRenderService {
         Logger.error("Entity: " + ent.id + " failed to update", e);
       }
     });
-    this.updateInitialView();
+    if (!this.focusFollowConfig.isNone && !this.isFollowPaused) {
+      const followKey = this._computeFollowViewKey();
+      if (followKey !== this._lastFollowViewKey) {
+        this._lastFollowViewKey = followKey;
+        this.updateInitialView();
+      }
+    }
+  }
+
+  _computeFollowViewKey() {
+    const center = this._resolveFocusCenter();
+    let key = center ? `${center[0]},${center[1]}` : "";
+    for (let i = 0; i < this.entities.length; i++) {
+      const ent = this.entities[i];
+      if (!ent.config?.focusOnFit) continue;
+      const ll = ent.latLng;
+      if (ll) {
+        key += `|${ll.lat ?? ll[0]},${ll.lng ?? ll[1]}`;
+      }
+      if (this.focusFollowConfig.includeHistory) {
+        key += `:${ent.historyManager?.history?.entries?.length ?? 0}`;
+      }
+    }
+    return key;
   }
 
   toggleClustering() {

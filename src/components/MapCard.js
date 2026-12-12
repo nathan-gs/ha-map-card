@@ -120,13 +120,16 @@ export default class MapCard extends LitElement {
 
     if (this.map && !HaMapUtilities.isZooming(this.map)) {
       const isDark = this._isDarkMode();
-      const mapEl = this.shadowRoot?.querySelector('#map');
-      if (mapEl?.classList?.toggle) {
-        mapEl.classList.toggle('dark', isDark);
-        mapEl.classList.toggle('light', !isDark);
+      if (isDark !== this._lastDarkMode) {
+        this._lastDarkMode = isDark;
+        const mapEl = this.shadowRoot?.querySelector('#map');
+        if (mapEl?.classList?.toggle) {
+          mapEl.classList.toggle('dark', isDark);
+          mapEl.classList.toggle('light', !isDark);
+        }
+        this.baseLayer?.setDarkMode(isDark);
+        this.tileLayersService?.setDarkMode?.(isDark);
       }
-      this.baseLayer?.setDarkMode(isDark);
-      this.tileLayersService?.setDarkMode?.(isDark);
       this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
@@ -143,8 +146,6 @@ export default class MapCard extends LitElement {
 
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
-            <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-            <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
             <ha-card header="${this._config.title}">
               <div id="mapContainer" style="${this._config.isAutoSize ? 'aspect-ratio: 1 / 1;' : `min-height: ${this._config.mapHeight}px`}" @touchstart=${this._stopTouchStart}>
                 <div id="map">
@@ -243,6 +244,7 @@ export default class MapCard extends LitElement {
 
     // Add dark class if darkmode
     const isDark = this._isDarkMode();
+    this._lastDarkMode = isDark;
     isDark ? mapEl.classList.add('dark') : mapEl.classList.add('light');
 
     const customAttribution =
@@ -374,6 +376,7 @@ export default class MapCard extends LitElement {
     this.initialViewRenderService?.cleanup?.();
     this.baseLayer?.cleanup();
     this.baseLayer = undefined;
+    this._lastDarkMode = undefined;
     this.map.remove();
     this.map = undefined;
   }
@@ -542,6 +545,48 @@ export default class MapCard extends LitElement {
         position: absolute;
         top: 0;
         left: 0;
+      }
+      /* Bundled Leaflet.markercluster styles (avoids external unpkg.com requests) */
+      .leaflet-cluster-anim .leaflet-marker-icon,
+      .leaflet-cluster-anim .leaflet-marker-shadow {
+        transition: transform 0.3s ease-out, opacity 0.3s ease-in;
+      }
+      .leaflet-cluster-spider-leg {
+        transition: stroke-dashoffset 0.3s ease-out, stroke-opacity 0.3s ease-in;
+      }
+      .marker-cluster-small {
+        background-color: rgba(181, 226, 140, 0.6);
+      }
+      .marker-cluster-small div {
+        background-color: rgba(110, 204, 57, 0.6);
+      }
+      .marker-cluster-medium {
+        background-color: rgba(241, 211, 87, 0.6);
+      }
+      .marker-cluster-medium div {
+        background-color: rgba(240, 194, 12, 0.6);
+      }
+      .marker-cluster-large {
+        background-color: rgba(253, 156, 115, 0.6);
+      }
+      .marker-cluster-large div {
+        background-color: rgba(241, 128, 23, 0.6);
+      }
+      .marker-cluster {
+        background-clip: padding-box;
+        border-radius: 20px;
+      }
+      .marker-cluster div {
+        width: 30px;
+        height: 30px;
+        margin-left: 5px;
+        margin-top: 5px;
+        text-align: center;
+        border-radius: 15px;
+        font: 12px "Helvetica Neue", Arial, Helvetica, sans-serif;
+      }
+      .marker-cluster span {
+        line-height: 30px;
       }
     `;
   }

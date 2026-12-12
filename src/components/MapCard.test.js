@@ -534,5 +534,37 @@ describe('MapCard', () => {
       card.hass = { themes: { darkMode: true } };
       expect(card._isDarkMode()).toBe(true);
     });
+
+    it('skips redundant dark-mode DOM toggles on repeated renders and bundles markercluster CSS without unpkg', () => {
+      const toggle = jest.fn();
+      card.setConfig({ entities: ['geo_location.strike'] });
+      card.map = {};
+      card.setupNeeded = false;
+      card.themeMode = 'auto';
+      card.hass = { states: {}, themes: { darkMode: true } };
+      card.shadowRoot.querySelector.mockReturnValue({ classList: { toggle } });
+      card.baseLayer = { setDarkMode: jest.fn(), cleanup: jest.fn() };
+      card.pluginsRenderService = { render: jest.fn() };
+      card.tileLayersService = { render: jest.fn(), setDarkMode: jest.fn() };
+      card.geoJsonRenderService = { render: jest.fn() };
+      card.entitiesRenderService = { render: jest.fn() };
+      card.initialViewRenderService = { render: jest.fn() };
+
+      card.render();
+      card.render();
+      expect(card.baseLayer.setDarkMode).toHaveBeenCalledTimes(1);
+      expect(card.tileLayersService.setDarkMode).toHaveBeenCalledTimes(1);
+      expect(toggle).toHaveBeenCalledTimes(2);
+
+      // Flipping dark mode triggers update again
+      card.hass = { states: {}, themes: { darkMode: false } };
+      card.render();
+      expect(card.baseLayer.setDarkMode).toHaveBeenCalledTimes(2);
+      expect(card.baseLayer.setDarkMode).toHaveBeenLastCalledWith(false);
+
+      const styles = MapCard.styles.toString();
+      expect(styles).toContain('.marker-cluster-small');
+      expect(styles).toContain('.leaflet-cluster-anim');
+    });
   });
 });

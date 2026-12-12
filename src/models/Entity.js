@@ -214,6 +214,7 @@ export default class Entity {
    */
   _bindDistanceTooltip() {
     if (!this.config.distanceEntity || !this.marker) return;
+    this._lastDistanceText = null;
     this.marker.bindTooltip('', {
       permanent: true,
       direction: 'top',
@@ -327,21 +328,47 @@ export default class Entity {
    * @returns {object|null}
    */
   get zoneState() {
-    const raw = this.hass.states[this.id]?.state;
+    const raw = this.hass?.states?.[this.id]?.state;
     if (!raw || ["not_home", "away", "unknown", "unavailable"].includes(raw.toLowerCase())) {
+      this._cachedZoneRaw = null;
+      this._cachedZoneId = null;
+      this._cachedZoneState = null;
       return null;
     }
     const target = raw.toLowerCase();
+    // Fast path: reuse the previously matched zone in O(1) instead of scanning all hass.states.
+    if (this._cachedZoneRaw === raw && this._cachedZoneId) {
+      const cached = this.hass.states[this._cachedZoneId];
+      if (cached) {
+        if (cached === this._cachedZoneState) {
+          return cached;
+        }
+        const cachedFn = (cached.attributes?.friendly_name ?? "").toLowerCase();
+        if ((cachedFn && cachedFn === target) || (target === "home" && this._cachedZoneId === "zone.home")) {
+          this._cachedZoneState = cached;
+          return cached;
+        }
+      }
+    }
     for (const eid in this.hass.states) {
       if (!eid.startsWith("zone.")) continue;
       const fn = (this.hass.states[eid].attributes?.friendly_name ?? "").toLowerCase();
       if (fn && fn === target) {
-        return this.hass.states[eid];
+        this._cachedZoneRaw = raw;
+        this._cachedZoneId = eid;
+        this._cachedZoneState = this.hass.states[eid];
+        return this._cachedZoneState;
       }
     }
     if (target === "home" && this.hass.states["zone.home"]) {
-      return this.hass.states["zone.home"];
+      this._cachedZoneRaw = raw;
+      this._cachedZoneId = "zone.home";
+      this._cachedZoneState = this.hass.states["zone.home"];
+      return this._cachedZoneState;
     }
+    this._cachedZoneRaw = null;
+    this._cachedZoneId = null;
+    this._cachedZoneState = null;
     return null;
   }
 
@@ -394,7 +421,8 @@ export default class Entity {
     const entity = hass?.states?.[this.config.distanceEntity];
     if (entity && entity.state) {
       const distance = this.formatDistance(entity.state, this.config.distanceUnit);
-      if (distance) {
+      if (distance && distance !== this._lastDistanceText) {
+        this._lastDistanceText = distance;
         this.marker.setTooltipContent(distance);
       }
     }
@@ -428,8 +456,20 @@ export default class Entity {
       }
 
       if (this._markerEl) {
-        this._markerEl.hass = this.hass;
-        this._markerEl.rotation = this.rotation;
+        if (this.config.badge) {
+          const badgeEntityId = this.config.badge.entity;
+          const badgeState = badgeEntityId ? this.hass?.states?.[badgeEntityId] : undefined;
+          const themes = this.hass?.themes;
+          if (!this._markerEl.hass || badgeState !== this._lastBadgeState || themes !== this._lastMarkerThemes) {
+            this._lastBadgeState = badgeState;
+            this._lastMarkerThemes = themes;
+            this._markerEl.hass = this.hass;
+          }
+        }
+        const nextRotation = this.rotation;
+        if (this._markerEl.rotation !== nextRotation) {
+          this._markerEl.rotation = nextRotation;
+        }
       }
 
       this.updateDistanceTooltip(this.hass);
@@ -512,6 +552,8 @@ export default class Entity {
     entityMarker.badge = this.config.badge;
     entityMarker.rotation = this.rotation;
     this._markerEl = entityMarker;
+    this._lastBadgeState = this.config.badge?.entity ? this.hass?.states?.[this.config.badge.entity] : undefined;
+    this._lastMarkerThemes = this.hass?.themes;
 
     const marker = new Marker(this.latLng, {
       icon: new DivIcon({

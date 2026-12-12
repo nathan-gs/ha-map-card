@@ -388,6 +388,7 @@ describe('Entity place pill (display: pill)', () => {
 
   it('forwards updated hass to the live marker element on Entity.update() for badges (#196)', async () => {
     const entity = makeEntity('marker', 'home');
+    entity.config.badge = { entity: 'sensor.battery' };
     entity.marker = { setLatLng: jest.fn() };
     entity._markerEl = { hass: entity.hass };
     entity._lastSetLatLng = new L.LatLng(1, 2);
@@ -582,6 +583,77 @@ describe('Entity place pill (display: pill)', () => {
       expect(entity.circle.circle).toBeNull();
       expect(geoJsonRemove).toHaveBeenCalledTimes(1);
       expect(entity.geoJson.geoJsonLayer).toBeNull();
+    });
+
+    it('skips redundant _markerEl.hass writes, distance tooltip DOM writes, and zoneState scans on unrelated hass ticks', async () => {
+      const entity = makeEntity('marker', 'home');
+      entity.config.distanceEntity = 'sensor.distance';
+      entity.config.distanceUnit = 'km';
+      entity.hass.states['sensor.distance'] = { state: '1500' };
+      const marker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn(), setTooltipContent: jest.fn() };
+      const markerEl = {};
+      const hassSetter = jest.fn();
+      Object.defineProperty(markerEl, 'hass', { set: hassSetter, get: () => entity.hass, configurable: true });
+      entity.createMapMarker = jest.fn(() => {
+        entity._markerEl = markerEl;
+        return marker;
+      });
+      entity.map = { distance: jest.fn(() => 0) };
+
+      entity.setup();
+      expect(marker.setTooltipContent).toHaveBeenCalledTimes(1);
+
+      // Unrelated hass replacement: no badge -> no _markerEl.hass write; same distance -> no setTooltipContent
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.other': { state: '1' } } };
+      await entity.update();
+      expect(hassSetter).not.toHaveBeenCalled();
+      expect(marker.setTooltipContent).toHaveBeenCalledTimes(1);
+
+      // With a badge: only updates _markerEl.hass when badge entity state changes
+      entity.config.badge = { entity: 'sensor.batt' };
+      entity.hass.states['sensor.batt'] = { state: '80' };
+      await entity.update();
+      expect(hassSetter).toHaveBeenCalledTimes(1);
+
+      // Same badge state object on next unrelated tick -> no redundant write
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.other': { state: '2' } } };
+      await entity.update();
+      expect(hassSetter).toHaveBeenCalledTimes(1);
+
+      // New badge state object -> updates _markerEl.hass
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.batt': { state: '79' } } };
+      await entity.update();
+      expect(hassSetter).toHaveBeenCalledTimes(2);
+    });
+
+    it('caches zoneState across unrelated hass updates and updates when entity changes zone', () => {
+      const entity = makeEntity('pill', 'Extended Family');
+      const first = entity.zoneState;
+      expect(first).toBe(entity.hass.states['zone.extended_family']);
+
+      // Replace hass with same zone object reference -> hits fast path
+      entity.hass = { ...entity.hass, states: { ...entity.hass.states, 'sensor.unrelated': { state: 'x' } } };
+      expect(entity.zoneState).toBe(first);
+
+      // Entity moves to home -> updates cache
+      entity.hass = {
+        ...entity.hass,
+        states: {
+          ...entity.hass.states,
+          [entity.id]: { ...entity.hass.states[entity.id], state: 'home' },
+        },
+      };
+      expect(entity.zoneState).toBe(entity.hass.states['zone.home']);
+
+      // Entity leaves zone -> clears cache and returns null
+      entity.hass = {
+        ...entity.hass,
+        states: {
+          ...entity.hass.states,
+          [entity.id]: { ...entity.hass.states[entity.id], state: 'not_home' },
+        },
+      };
+      expect(entity.zoneState).toBeNull();
     });
   });
 });

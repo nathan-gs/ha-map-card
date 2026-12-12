@@ -875,6 +875,30 @@ describe("EntitiesRenderService", () => {
 
       expect(service._resolveFocusCenter()).toEqual([51.05, 3.72]);
     });
+
+    it("skips redundant updateInitialView() calls in render() when no tracked entity moved", async () => {
+      const map = { fitBounds: jest.fn(), once: jest.fn() };
+      const service = new EntitiesRenderService(map, { states: {} }, new FocusFollowConfig("refocus"), [], {}, {}, {}, false, false);
+      const ent = {
+        id: "person.a",
+        config: { focusOnFit: true },
+        latLng: new LatLng(10, 20),
+        update: jest.fn(),
+      };
+      service.entities = [ent];
+
+      await service.render({ states: {} });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      // Unrelated hass update with same coordinates -> skipped
+      await service.render({ states: { "sensor.unrelated": { state: "1" } } });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      // Entity moves -> triggers updateInitialView()
+      ent.latLng = new LatLng(11, 21);
+      await service.render({ states: {} });
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    });
   });
 });
 
