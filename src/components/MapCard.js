@@ -311,11 +311,11 @@ export default class MapCard extends LitElement {
 
   _getChangedEntityIds(oldEntities, newEntities) {
     const oldById = new Map(
-      oldEntities.map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(oldEntities).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const newById = new Map(
-      newEntities.map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(newEntities).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const allIds = new Set([
@@ -388,9 +388,10 @@ export default class MapCard extends LitElement {
   }
 
   _isDarkMode() {
+    const mode = this.themeMode ?? this._config?.themeMode;
     return (
-      this.themeMode === "dark" ||
-      (this.themeMode === "auto" && Boolean(this.hass?.themes?.darkMode))
+      mode === "dark" ||
+      (mode === "auto" && Boolean(this.hass?.themes?.darkMode))
     );
   }
 

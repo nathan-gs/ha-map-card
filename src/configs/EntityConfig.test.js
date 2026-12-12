@@ -72,6 +72,11 @@ describe("EntityConfig", () => {
       expect(make({ action: "call-service" })).toThrow("'service' is required");
       expect(make({ action: "bogus" })).toThrow('Unknown tap action "bogus"');
     });
+
+    it("falls back to more-info when tap_action is null", () => {
+      const cfg = new EntityConfig({ entity: "person.a", tap_action: null }, defaults);
+      expect(cfg.tapAction).toEqual({ action: "more-info" });
+    });
   });
 
   describe("zIndexOffset and history entity configs", () => {

@@ -157,7 +157,7 @@ export default class MapCardEntityBadge extends LitElement {
   _badgeTap(ev) {
     ev.stopPropagation();
     if (this.badge.entity) {
-      const event = new Event('hass-more-info', { composed: true });
+      const event = new Event('hass-more-info', { bubbles: true, composed: true });
       event.detail = { entityId: this.badge.entity };
       this.dispatchEvent(event);
     }

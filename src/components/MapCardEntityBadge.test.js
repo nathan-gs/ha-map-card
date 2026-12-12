@@ -200,6 +200,8 @@ describe("MapCardEntityBadge", () => {
     expect(el.dispatchEvent).toHaveBeenCalledTimes(1);
     const dispatched = el.dispatchEvent.mock.calls[0][0];
     expect(dispatched.type).toBe("hass-more-info");
+    expect(dispatched.bubbles).toBe(true);
+    expect(dispatched.composed).toBe(true);
     expect(dispatched.detail).toEqual({ entityId: "sensor.battery" });
   });
 

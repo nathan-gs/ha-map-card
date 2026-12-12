@@ -846,6 +846,35 @@ describe("EntitiesRenderService", () => {
       expect(marker.addTo).toHaveBeenCalledWith(map);
       clusterSpy.mockRestore();
     });
+
+    it("catches rejected promises from async entity.update() without unhandled rejection", async () => {
+      const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const service = new EntitiesRenderService({}, { states: {} }, new FocusFollowConfig("none"), [], {}, {}, {}, false, false);
+        service.entities = [
+          { id: "person.bad", update: jest.fn(() => Promise.reject(new Error("async boom"))) },
+        ];
+
+        await service.render({ states: {} });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(service.entities[0].update).toHaveBeenCalledTimes(1);
+        expect(errorSpy).toHaveBeenCalledWith("Entity: person.bad failed to update", expect.any(Error));
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it("falls back to focusCenter x/y when focusCenter.entity has no coordinates", () => {
+      const hass = { states: { "person.noloc": { attributes: {} } } };
+      const service = new EntitiesRenderService({}, hass, new FocusFollowConfig("none"), [], {}, {}, {}, false, false, {
+        entity: "person.noloc",
+        x: 51.05,
+        y: 3.72,
+      });
+
+      expect(service._resolveFocusCenter()).toEqual([51.05, 3.72]);
+    });
   });
 });
 

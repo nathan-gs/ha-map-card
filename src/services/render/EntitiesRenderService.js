@@ -212,7 +212,9 @@ export default class EntitiesRenderService {
         if (this.hass) {
           ent.hass = this.hass;
         }
-        ent.update(this.markerClusterGroup);
+        Promise.resolve(ent.update(this.markerClusterGroup)).catch((e) => {
+          Logger.error("Entity: " + ent.id + " failed to update", e);
+        });
       } catch (e) {
         Logger.error("Entity: " + ent.id + " failed to update", e);
       }
@@ -259,7 +261,10 @@ export default class EntitiesRenderService {
 
   _resolveFocusCenter() {
     if (this.focusCenter?.entity && this.hass?.states?.[this.focusCenter.entity]) {
-      return HaMapUtilities.getEntityLatLng(this.focusCenter.entity, this.hass.states);
+      const entityCoords = HaMapUtilities.getEntityLatLng(this.focusCenter.entity, this.hass.states);
+      if (entityCoords) {
+        return entityCoords;
+      }
     }
     if (Number.isFinite(this.focusCenter?.x) && Number.isFinite(this.focusCenter?.y)) {
       return [this.focusCenter.x, this.focusCenter.y];

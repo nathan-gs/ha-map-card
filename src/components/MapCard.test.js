@@ -506,5 +506,33 @@ describe('MapCard', () => {
       card.setConfig({ entities: ['geo_location.strike'], card_size: 8 });
       expect(card.getCardSize()).toBe(8);
     });
+
+    it('detects changes on the first (active) duplicate entity entry in _getChangedEntityIds', () => {
+      const oldEntities = [
+        { entity: 'person.a', color: 'red' },
+        { entity: 'person.a', color: 'blue' },
+      ];
+      const newEntities = [
+        { entity: 'person.a', color: 'green' },
+        { entity: 'person.a', color: 'blue' },
+      ];
+      expect(card._getChangedEntityIds(oldEntities, newEntities)).toEqual(new Set(['person.a']));
+
+      const ignoredDupChange = [
+        { entity: 'person.a', color: 'red' },
+        { entity: 'person.a', color: 'yellow' },
+      ];
+      expect(card._getChangedEntityIds(oldEntities, ignoredDupChange)).toEqual(new Set());
+    });
+
+    it('resolves _isDarkMode from _config.themeMode before setup() runs', () => {
+      card.themeMode = undefined;
+      card.setConfig({ entities: ['geo_location.strike'], theme_mode: 'dark' });
+      expect(card._isDarkMode()).toBe(true);
+
+      card.setConfig({ entities: ['geo_location.strike'], theme_mode: 'auto' });
+      card.hass = { themes: { darkMode: true } };
+      expect(card._isDarkMode()).toBe(true);
+    });
   });
 });
