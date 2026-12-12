@@ -459,6 +459,7 @@ geojson:
 | `name`    | Optional display label for the [Leaflet layer control](https://leafletjs.com/reference.html#control-layers) so the overlay can be toggled on/off. Setting `name` automatically shows the layer control. |
 | `visible` | Default `true`. Set to `false` to start the overlay hidden until toggled on via the layer control. |
 | `button`  | Optional. `true`, or an icon such as `mdi:satellite-variant`, adds a one-tap button on the map that shows and hides this layer. See [One-tap layer buttons](#one-tap-layer-buttons). |
+| `dark_mode_filter` | Default `true`. In dark mode the card darkens raster tiles with a CSS filter. Set to `false` to keep this layer's own colours, for imagery such as satellite or aerial photos, which the filter turns into a negative. |
 | `options` | The leaflet layer [WMS options](https://leafletjs.com/reference.html#tilelayer-wms) or [Tile Layer options](https://leafletjs.com/reference.html#tilelayer) |
 | `history` | The name of the layer option which controls the dat, if it supports a date or time option. Set history to the name of this property. The `history_start` value, state or date range picker will then set this property on the layer and update it as necessary. |
 

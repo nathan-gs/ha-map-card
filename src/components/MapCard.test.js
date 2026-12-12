@@ -320,6 +320,13 @@ describe('MapCard', () => {
     });
   });
 
+  describe('dark mode filter opt-out', () => {
+    it('styles drop the filter for tiles in a layer with the opt-out class', () => {
+      const cssText = String(MapCard.styles);
+      expect(cssText).toContain('.leaflet-tile-pane .map-card-no-dark-filter .leaflet-tile');
+    });
+  });
+
   describe('_hasZoomControl', () => {
     it('is on by default', () => {
       card._config = { mapOptions: {} };

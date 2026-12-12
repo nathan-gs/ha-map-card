@@ -567,6 +567,11 @@ export default class MapCard extends LitElement {
       .leaflet-tile-pane .leaflet-tile {
         filter: var(--map-filter);
       }
+      /* Layers with dark_mode_filter: false (e.g. satellite imagery) keep
+         their own colours. */
+      .leaflet-tile-pane .map-card-no-dark-filter .leaflet-tile {
+        filter: none;
+      }
       /* The only rules the MapLibre canvas needs from its stylesheet; the
          rest styles controls and popups we do not render. Absolute positioning
          on .leaflet-gl-layer ensures multiple GL layers stack at (0, 0) instead
