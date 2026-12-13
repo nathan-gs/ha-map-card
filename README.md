@@ -68,6 +68,7 @@ y: 3.652
 | `focus_radius`        | 0                                     | Optional max distance in meters from `focus_entity` / `[x, y]`; entities further away are excluded from fit bounds (`0` disables). |
 | `map_options`          | {}                                                                                                                           | The `options` for the default [Leaflet Map](https://leafletjs.com/reference.html#map) |
 | `cluster_markers`      | false                                                                                                                        | Enable marker clustering to group nearby entities together. Click the group icon button to toggle clustering on/off. |
+| `spread_markers`       | false                                                                                                                        | Draw markers that share a spot apart from each other, on a ring around it, each with a slim line to a dot at its real position, so none hide behind another and no tap is needed. See [Spreading markers that share a spot](#spreading-markers-that-share-a-spot). |
 | `layer_control`        | false                                                                                                                        | Show a Leaflet layer control to toggle `tile_layers`, `wms`, and `vector_layers` overlays on/off (also enabled automatically when any overlay specifies `name`). |
 | `debug` | false                                                                                                                        | Enable debug messages in console.
 | `plugins`            | []                                                                                                                           | An array of plugin definitions, see: [Plugin Options](#plugin-options), [Available plugins](#available-plugins) and [Developing plugins](#developing-plugins)     |
@@ -463,6 +464,21 @@ geojson:
 | `dark_mode_filter` | Default `true`. In dark mode the card darkens raster tiles with a CSS filter. Set to `false` to keep this layer's own colours, for imagery such as satellite or aerial photos, which the filter turns into a negative. |
 | `options` | The leaflet layer [WMS options](https://leafletjs.com/reference.html#tilelayer-wms) or [Tile Layer options](https://leafletjs.com/reference.html#tilelayer) |
 | `history` | The name of the layer option which controls the dat, if it supports a date or time option. Set history to the name of this property. The `history_start` value, state or date range picker will then set this property on the layer and update it as necessary. |
+
+#### Spreading markers that share a spot
+
+Markers at (nearly) the same place cover each other: think of a few item trackers that usually sit together at home. `cluster_markers` hides them behind one count bubble that has to be tapped open. `spread_markers: true` instead draws them apart straight away, on a ring around the shared spot a little wider than the cluster's own fan-out, each with a slim line in the entity's `color` back to a small dot at its real position.
+
+Only the drawing changes: positions, `focus_follow`, Reset Focus and history trails keep using the real coordinates. The layout is worked out again after every update and zoom, so markers come back together as you zoom in far enough that they no longer overlap. When `cluster_markers` is also set, clustering wins while it is on, and toggling it off with the group button shows the spread layout.
+
+```yaml
+type: custom:map-card
+spread_markers: true
+entities:
+  - device_tracker.keys
+  - device_tracker.wallet
+  - device_tracker.bike
+```
 
 #### One-tap layer buttons
 

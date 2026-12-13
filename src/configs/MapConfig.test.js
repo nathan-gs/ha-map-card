@@ -28,6 +28,11 @@ describe("MapConfig", () => {
       expect(mapConfig.tileLayers[0].options.className).toBe("map-card-no-dark-filter");
     });
 
+    it("spread_markers is off by default and on when set", () => {
+      expect(new MapConfig({ x: 0.1, y: 0.1 }).spreadMarkers).toBe(false);
+      expect(new MapConfig({ x: 0.1, y: 0.1, spread_markers: true }).spreadMarkers).toBe(true);
+    });
+
     it("focus_history_toggle is off by default and on when set", () => {
       expect(new MapConfig({ x: 0.1, y: 0.1 }).focusHistoryToggle).toBe(false);
       expect(new MapConfig({ x: 0.1, y: 0.1, focus_history_toggle: true }).focusHistoryToggle).toBe(true);
