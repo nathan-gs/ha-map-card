@@ -151,10 +151,16 @@ export default class MapCard extends LitElement {
 
     }
 
+    const iconColor = this._isDarkMode() ? "color:#ffffff;" : "color:#000000;";
+    const hasClusterButton = Boolean(this._config.clusterMarkers);
+    const hasFocusHistoryToggle = Boolean(this._config.focusHistoryToggle);
+    const hasFollowToggle = Boolean(this._config.focusFollow && !this._config.focusFollow.isNone);
+    const isFollowPaused = Boolean(this.entitiesRenderService?.isFollowManuallyPaused);
     let buttonIndex = 0;
     const resetTop = this._buttonTop(buttonIndex++);
-    const clusterTop = this._config.clusterMarkers ? this._buttonTop(buttonIndex++) : 0;
-    const focusHistoryTop = this._config.focusHistoryToggle ? this._buttonTop(buttonIndex++) : 0;
+    const clusterTop = hasClusterButton ? this._buttonTop(buttonIndex++) : 0;
+    const focusHistoryTop = hasFocusHistoryToggle ? this._buttonTop(buttonIndex++) : 0;
+    const followToggleTop = hasFollowToggle ? this._buttonTop(buttonIndex++) : 0;
     const layerButtonBaseIndex = buttonIndex;
 
     return html`
@@ -164,32 +170,43 @@ export default class MapCard extends LitElement {
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
-                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${resetTop}px; left: 3px; z-index: 1;'
+                    style='${iconColor} position: absolute; top: ${resetTop}px; left: 3px; z-index: 1;'
                     @click=${this._fitMap}
                     tabindex="0"
                   >
                     <ha-icon icon="mdi:image-filter-center-focus"></ha-icon>
                   </ha-icon-button>
-                  ${this._config.clusterMarkers ? html`
+                  ${hasClusterButton ? html`
                     <ha-icon-button
                       label='Toggle grouping'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${clusterTop}px; left: 3px; z-index: 1;'
+                      style='${iconColor} position: absolute; top: ${clusterTop}px; left: 3px; z-index: 1;'
                       @click=${this._toggleClustering}
                       tabindex="0"
                     >
                       <ha-icon icon="mdi:group"></ha-icon>
                     </ha-icon-button>
                   ` : ''}
-                  ${this._config.focusHistoryToggle ? html`
+                  ${hasFocusHistoryToggle ? html`
                     <ha-icon-button
                       class='focus-history-toggle'
                       label='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
                       title='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${focusHistoryTop}px; left: 3px; z-index: 1;'
+                      style='${iconColor} position: absolute; top: ${focusHistoryTop}px; left: 3px; z-index: 1;'
                       @click=${this._toggleFocusHistory}
                       tabindex="0"
                     >
                       <ha-icon icon="${this._config.focusFollow.includeHistory ? "mdi:map-marker-path" : "mdi:map-marker-multiple"}"></ha-icon>
+                    </ha-icon-button>
+                  ` : ''}
+                  ${hasFollowToggle ? html`
+                    <ha-icon-button
+                      label='${isFollowPaused ? "Resume auto-fit" : "Pause auto-fit"}'
+                      title='${isFollowPaused ? "Resume auto-fit" : "Pause auto-fit"}'
+                      style='${iconColor} position: absolute; top: ${followToggleTop}px; left: 3px; z-index: 1;'
+                      @click=${this._toggleFollowPause}
+                      tabindex="0"
+                    >
+                      <ha-icon icon="${isFollowPaused ? "mdi:play" : "mdi:pause"}"></ha-icon>
                     </ha-icon-button>
                   ` : ''}
                   ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
@@ -259,6 +276,11 @@ export default class MapCard extends LitElement {
 
   _toggleClustering() {
     this.entitiesRenderService?.toggleClustering();
+  }
+
+  _toggleFollowPause() {
+    this.entitiesRenderService?.toggleFollowPause();
+    this.requestUpdate();
   }
 
   // Stop touchstart from bubbling out of the map container to HA's

@@ -644,5 +644,25 @@ describe('MapCard', () => {
       expect(styles).toContain('.marker-cluster-small');
       expect(styles).toContain('.leaflet-cluster-anim');
     });
+
+    it('stacks left-hand buttons with _buttonTop and toggles follow pause safely (#273)', () => {
+      card.setConfig({ entities: ['geo_location.strike'] });
+      expect(card._buttonTop(0)).toBe(75);
+      expect(card._buttonTop(1)).toBe(115);
+      expect(card._buttonTop(2)).toBe(155);
+
+      card.setConfig({ entities: ['geo_location.strike'], map_options: { zoomControl: false } });
+      expect(card._buttonTop(0)).toBe(11);
+      expect(card._buttonTop(1)).toBe(51);
+      expect(card._buttonTop(2)).toBe(91);
+
+      expect(() => card._toggleFollowPause()).not.toThrow();
+      expect(card.requestUpdate).toHaveBeenCalledTimes(1);
+
+      card.entitiesRenderService = { toggleFollowPause: jest.fn() };
+      card._toggleFollowPause();
+      expect(card.entitiesRenderService.toggleFollowPause).toHaveBeenCalledTimes(1);
+      expect(card.requestUpdate).toHaveBeenCalledTimes(2);
+    });
   });
 });

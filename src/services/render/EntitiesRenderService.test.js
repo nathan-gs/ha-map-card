@@ -899,6 +899,117 @@ describe("EntitiesRenderService", () => {
       await service.render({ states: {} });
       expect(map.fitBounds).toHaveBeenCalledTimes(2);
     });
+
+    it("detects history changes in _computeFollowViewKey even when entry count is unchanged", async () => {
+      const map = { fitBounds: jest.fn(), once: jest.fn() };
+      const service = new EntitiesRenderService(
+        map,
+        { states: {} },
+        new FocusFollowConfig("refocus", 0, true),
+        [], {}, {}, {}, false, false
+      );
+      const ent = {
+        id: "person.a",
+        config: { focusOnFit: true },
+        latLng: new LatLng(10, 20),
+        historyManager: {
+          history: {
+            entries: [
+              { latitude: 10, longitude: 20, timestamp: 1000 },
+              { latitude: 10.5, longitude: 20.5, timestamp: 2000 },
+            ],
+          },
+        },
+        update: jest.fn(),
+      };
+      service.entities = [ent];
+
+      await service.render({ states: {} });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      // Different day with the exact same number of entries -> must re-fit
+      ent.historyManager.history.entries = [
+        { latitude: 12, longitude: 22, timestamp: 86400000 },
+        { latitude: 12.5, longitude: 22.5, timestamp: 86401000 },
+      ];
+      await service.render({ states: {} });
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    });
+
+    it("supports manual pause/resume toggle without timer overriding manual pause (#273)", async () => {
+      const handlers = {};
+      const map = {
+        on: jest.fn((ev, cb) => { handlers[ev] = cb; }),
+        off: jest.fn(),
+        fitBounds: jest.fn(),
+        once: jest.fn((ev, cb) => { if (ev === "moveend") cb(); }),
+      };
+      const service = new EntitiesRenderService(
+        map,
+        { states: {} },
+        new FocusFollowConfig("refocus", 5),
+        [], {}, {}, {}, false, false
+      );
+      const ent = {
+        id: "person.a",
+        config: { focusOnFit: true },
+        latLng: new LatLng(10, 20),
+        update: jest.fn(),
+      };
+      service.setup();
+      service.entities = [ent];
+
+      // Initial render fits
+      await service.render({ states: {} });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      // Pause manually
+      expect(service.toggleFollowPause()).toBe(true);
+      expect(service.isFollowManuallyPaused).toBe(true);
+      expect(service.isFollowEffectivelyPaused).toBe(true);
+
+      // Entity moves while manually paused -> no refit
+      ent.latLng = new LatLng(11, 21);
+      await service.render({ states: {} });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      // User pans/zooms while manually paused -> timer must NOT unpause
+      handlers.dragstart();
+      handlers.dragend();
+      jest.advanceTimersByTime(10000);
+      expect(service.isFollowManuallyPaused).toBe(true);
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      // Resume manually -> immediately re-fits
+      expect(service.toggleFollowPause()).toBe(false);
+      expect(service.isFollowManuallyPaused).toBe(false);
+      expect(service.isFollowPaused).toBe(false);
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    });
+
+    it("resets _isAutoFitting in runAutoFit on moveend and if the callback throws (#273)", () => {
+      let moveEndCb = null;
+      const map = {
+        once: jest.fn((ev, cb) => { if (ev === "moveend") moveEndCb = cb; }),
+        off: jest.fn(),
+      };
+      const service = new EntitiesRenderService(
+        map, { states: {} }, new FocusFollowConfig("refocus", 5), [], {}, {}, {}, false, false
+      );
+
+      let insideFlag = false;
+      service.runAutoFit(() => {
+        insideFlag = service._isAutoFitting;
+      });
+      expect(insideFlag).toBe(true);
+      expect(service._isAutoFitting).toBe(true);
+      moveEndCb();
+      expect(service._isAutoFitting).toBe(false);
+
+      expect(() => service.runAutoFit(() => { throw new Error("fail"); })).toThrow("fail");
+      expect(service._isAutoFitting).toBe(false);
+      expect(map.off).toHaveBeenCalledWith("moveend", expect.any(Function));
+    });
   });
 });
 
