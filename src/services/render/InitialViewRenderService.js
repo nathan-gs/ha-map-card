@@ -66,7 +66,13 @@ export default class InitialViewRenderService {
     
     if (latLng) {
       Logger.debug("[InitialViewRenderService] Setting up initial view to " + latLng);
-      this.map.setView(latLng, this.config.zoom);
+      if (typeof this.entitiesRenderService?.runAutoFit === 'function') {
+        this.entitiesRenderService.runAutoFit(() => {
+          this.map.setView(latLng, this.config.zoom);
+        });
+      } else {
+        this.map.setView(latLng, this.config.zoom);
+      }
       return;
     }
     this.entitiesRenderService.setInitialView();

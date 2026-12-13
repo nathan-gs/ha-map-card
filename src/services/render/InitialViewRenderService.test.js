@@ -112,5 +112,31 @@ describe("InitialViewRenderService", () => {
       service.cleanup();
       expect(disconnect).toHaveBeenCalledTimes(1);
     });
+
+    it("guards map.setView with entitiesRenderService.runAutoFit when focus_entity is set (#273)", () => {
+      const callOrder = [];
+      const map = {
+        getContainer: () => ({ clientWidth: 100, clientHeight: 100 }),
+        setView: jest.fn(() => callOrder.push("setView")),
+      };
+      const entitiesRenderService = {
+        runAutoFit: jest.fn((fn) => {
+          callOrder.push("runAutoFit:start");
+          fn();
+          callOrder.push("runAutoFit:end");
+        }),
+      };
+      const config = { focusEntity: "person.alice", zoom: 13 };
+      const hass = {
+        states: { "person.alice": { attributes: { latitude: 51, longitude: 3 } } },
+      };
+      const service = new InitialViewRenderService(map, config, hass, entitiesRenderService);
+
+      service.setup();
+
+      expect(entitiesRenderService.runAutoFit).toHaveBeenCalledTimes(1);
+      expect(map.setView).toHaveBeenCalledWith([51, 3], 13);
+      expect(callOrder).toEqual(["runAutoFit:start", "setView", "runAutoFit:end"]);
+    });
   });
 });

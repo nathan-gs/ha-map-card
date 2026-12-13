@@ -36,6 +36,8 @@ export default class EntitiesRenderService {
   clusterMarkers;
   /** @type {boolean} */
   isFollowPaused = false;
+  /** @type {boolean} */
+  isFollowManuallyPaused = false;
   /** @type {number|null} */
   _followPauseTimer = null;
   /** @type {boolean} */
@@ -166,14 +168,16 @@ export default class EntitiesRenderService {
     };
 
     this._scheduleResume = () => {
-      if (this._isAutoFitting) { return; }
+      if (this._isAutoFitting || this.isFollowManuallyPaused) { return; }
       if (this._followPauseTimer) {
         clearTimeout(this._followPauseTimer);
       }
       this._followPauseTimer = setTimeout(() => {
         this.isFollowPaused = false;
         this._followPauseTimer = null;
-        this.updateInitialView();
+        if (!this.isFollowManuallyPaused) {
+          this.updateInitialView();
+        }
       }, this.focusFollowConfig.pauseMilliseconds);
     };
 
@@ -183,6 +187,39 @@ export default class EntitiesRenderService {
     this.map.on('mouseup', this._scheduleResume);
     this.map.on('dragend', this._scheduleResume);
     this.map.on('zoomend', this._scheduleResume);
+  }
+
+  get isFollowEffectivelyPaused() {
+    return this.isFollowPaused || this.isFollowManuallyPaused;
+  }
+
+  toggleFollowPause() {
+    this.isFollowManuallyPaused = !this.isFollowManuallyPaused;
+    if (this._followPauseTimer) {
+      clearTimeout(this._followPauseTimer);
+      this._followPauseTimer = null;
+    }
+    if (!this.isFollowManuallyPaused) {
+      this.isFollowPaused = false;
+      this._lastFollowViewKey = null;
+      this.updateInitialView();
+    }
+    return this.isFollowManuallyPaused;
+  }
+
+  runAutoFit(fn) {
+    this._isAutoFitting = true;
+    const clear = () => {
+      this._isAutoFitting = false;
+    };
+    this.map.once('moveend', clear);
+    try {
+      fn();
+    } catch (e) {
+      this.map.off?.('moveend', clear);
+      this._isAutoFitting = false;
+      throw e;
+    }
   }
 
   cleanup() {
@@ -225,7 +262,7 @@ export default class EntitiesRenderService {
         Logger.error("Entity: " + ent.id + " failed to update", e);
       }
     });
-    if (!this.focusFollowConfig.isNone && !this.isFollowPaused) {
+    if (!this.focusFollowConfig.isNone && !this.isFollowEffectivelyPaused) {
       const followKey = this._computeFollowViewKey();
       if (followKey !== this._lastFollowViewKey) {
         this._lastFollowViewKey = followKey;
@@ -245,7 +282,15 @@ export default class EntitiesRenderService {
         key += `|${ll.lat ?? ll[0]},${ll.lng ?? ll[1]}`;
       }
       if (this.focusFollowConfig.includeHistory) {
-        key += `:${ent.historyManager?.history?.entries?.length ?? 0}`;
+        const entries = ent.historyManager?.history?.entries;
+        const len = entries?.length ?? 0;
+        if (len > 0) {
+          const first = entries[0];
+          const last = entries[len - 1];
+          key += `:${len}:${first.latitude},${first.longitude},${first.timestamp}:${last.latitude},${last.longitude},${last.timestamp}`;
+        } else {
+          key += `:0`;
+        }
       }
     }
     return key;
@@ -328,7 +373,7 @@ export default class EntitiesRenderService {
     if(this.focusFollowConfig.isNone) {
       return;
     }
-    if(this.isFollowPaused) {
+    if(this.isFollowEffectivelyPaused) {
       return;
     }
     const center = this._resolveFocusCenter();
@@ -347,11 +392,9 @@ export default class EntitiesRenderService {
       });
       const bounds = (new LatLngBounds(symmetricPoints)).pad(0.1);
       const zoom = this.map.getBoundsZoom(bounds);
-      this._isAutoFitting = true;
-      this.map.once('moveend', () => {
-        this._isAutoFitting = false;
+      this.runAutoFit(() => {
+        this.map.setView(center, zoom);
       });
-      this.map.setView(center, zoom);
       Logger.debug("[EntitiesRenderService.updateInitialView]: Zoom-only fit around center to zoom " + zoom);
       return;
     }
@@ -363,11 +406,9 @@ export default class EntitiesRenderService {
         return;
       }
     }
-    this._isAutoFitting = true;
-    this.map.once('moveend', () => {
-      this._isAutoFitting = false;
+    this.runAutoFit(() => {
+      this.map.fitBounds(bounds);
     });
-    this.map.fitBounds(bounds);
     Logger.debug("[EntitiesRenderService.updateInitialView]: Updating bounds to: " + points.join(","));
   }
 
@@ -378,10 +419,6 @@ export default class EntitiesRenderService {
     }
     // If not, get bounds of all markers rendered
     const bounds = (new LatLngBounds(points)).pad(0.1);
-    this._isAutoFitting = true;
-    this.map.once('moveend', () => {
-      this._isAutoFitting = false;
-    });
     // Cap fitBounds zoom when the user explicitly configured `zoom`, or when
     // all points collapse to a single location (otherwise Leaflet zooms all the
     // way to the tile layer's maxZoom, e.g. 20, #271).
@@ -389,11 +426,13 @@ export default class EntitiesRenderService {
     const maxZoom = this.focusCenter?.hasExplicitZoom
       ? this.focusCenter.zoom
       : (isSinglePoint && this.focusCenter?.zoom != null ? this.focusCenter.zoom : null);
-    if (maxZoom != null) {
-      this.map.fitBounds(bounds, { maxZoom });
-    } else {
-      this.map.fitBounds(bounds);
-    }
+    this.runAutoFit(() => {
+      if (maxZoom != null) {
+        this.map.fitBounds(bounds, { maxZoom });
+      } else {
+        this.map.fitBounds(bounds);
+      }
+    });
     Logger.debug("[EntitiesRenderService.setInitialView]: Setting initial view to: " + points.join(","));
   }
 }
