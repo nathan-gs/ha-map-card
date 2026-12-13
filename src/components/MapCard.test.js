@@ -304,10 +304,11 @@ describe('MapCard', () => {
       card._watchLayerButtons();
 
       expect(card.map.on).toHaveBeenCalledWith('layeradd layerremove', expect.any(Function));
-      handler({ layer: {} });
-      expect(card.requestUpdate).not.toHaveBeenCalled();
-      handler({ layer: buttonLayer });
       expect(card.requestUpdate).toHaveBeenCalledTimes(1);
+      handler({ layer: {} });
+      expect(card.requestUpdate).toHaveBeenCalledTimes(1);
+      handler({ layer: buttonLayer });
+      expect(card.requestUpdate).toHaveBeenCalledTimes(2);
     });
 
     it('_watchLayerButtons does nothing when no layer has a button', () => {
@@ -338,6 +339,38 @@ describe('MapCard', () => {
       card._config = { mapOptions: { zoomControl: false } };
 
       expect(card._hasZoomControl()).toBe(false);
+    });
+  });
+
+  describe('_buttonTop', () => {
+    it('stacks buttons 40px apart below the zoom control', () => {
+      card._config = { mapOptions: {} };
+
+      expect([0, 1, 2].map((i) => card._buttonTop(i))).toEqual([75, 115, 155]);
+    });
+
+    it('moves the stack up when the zoom control is off', () => {
+      card._config = { mapOptions: { zoomControl: false } };
+
+      expect([0, 1, 2].map((i) => card._buttonTop(i))).toEqual([11, 51, 91]);
+    });
+  });
+
+  describe('_toggleFocusHistory', () => {
+    it('flips history in the fit, redraws the button and re-fits the map', () => {
+      card._config = { focusFollow: { includeHistory: false } };
+      card.initialViewRenderService = { setup: jest.fn() };
+
+      card._toggleFocusHistory();
+
+      expect(card._config.focusFollow.includeHistory).toBe(true);
+      expect(card.requestUpdate).toHaveBeenCalled();
+      expect(card.initialViewRenderService.setup).toHaveBeenCalledTimes(1);
+
+      card._toggleFocusHistory();
+
+      expect(card._config.focusFollow.includeHistory).toBe(false);
+      expect(card.initialViewRenderService.setup).toHaveBeenCalledTimes(2);
     });
   });
 

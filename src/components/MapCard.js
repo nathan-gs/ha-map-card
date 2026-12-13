@@ -151,6 +151,12 @@ export default class MapCard extends LitElement {
 
     }
 
+    let buttonIndex = 0;
+    const resetTop = this._buttonTop(buttonIndex++);
+    const clusterTop = this._config.clusterMarkers ? this._buttonTop(buttonIndex++) : 0;
+    const focusHistoryTop = this._config.focusHistoryToggle ? this._buttonTop(buttonIndex++) : 0;
+    const layerButtonBaseIndex = buttonIndex;
+
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
             <ha-card header="${this._config.title}">
@@ -158,7 +164,7 @@ export default class MapCard extends LitElement {
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
-                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 75 : 11}px; left: 3px; z-index: 1;'
+                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${resetTop}px; left: 3px; z-index: 1;'
                     @click=${this._fitMap}
                     tabindex="0"
                   >
@@ -167,17 +173,29 @@ export default class MapCard extends LitElement {
                   ${this._config.clusterMarkers ? html`
                     <ha-icon-button
                       label='Toggle grouping'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._hasZoomControl() ? 115 : 51}px; left: 3px; z-index: 1;'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${clusterTop}px; left: 3px; z-index: 1;'
                       @click=${this._toggleClustering}
                       tabindex="0"
                     >
                       <ha-icon icon="mdi:group"></ha-icon>
                     </ha-icon-button>
                   ` : ''}
+                  ${this._config.focusHistoryToggle ? html`
+                    <ha-icon-button
+                      class='focus-history-toggle'
+                      label='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
+                      title='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${focusHistoryTop}px; left: 3px; z-index: 1;'
+                      @click=${this._toggleFocusHistory}
+                      tabindex="0"
+                    >
+                      <ha-icon icon="${this._config.focusFollow.includeHistory ? "mdi:map-marker-path" : "mdi:map-marker-multiple"}"></ha-icon>
+                    </ha-icon-button>
+                  ` : ''}
                   ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
                     const isOn = Boolean(this.map?.hasLayer(button.layer));
                     const color = isOn ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
-                    const top = (this._hasZoomControl() ? 75 : 11) + (1 + (this._config.clusterMarkers ? 1 : 0) + idx) * 40;
+                    const top = this._buttonTop(layerButtonBaseIndex + idx);
                     return html`
                     <ha-icon-button
                       class='layer-button'
@@ -204,8 +222,22 @@ export default class MapCard extends LitElement {
     return this._config.mapOptions?.zoomControl ?? true;
   }
 
+  // Top offset of the nth button in the stack under the zoom control (0 = Reset focus).
+  _buttonTop(index) {
+    return (this._hasZoomControl() ? 75 : 11) + index * 40;
+  }
+
   _fitMap() {
     this.initialViewRenderService?.setup();
+  }
+
+  // Switch the fit between entities only and entities plus their history,
+  // then re-fit so the change is visible straight away.
+  _toggleFocusHistory() {
+    const focusFollow = this._config.focusFollow;
+    focusFollow.includeHistory = !focusFollow.includeHistory;
+    this.requestUpdate();
+    this._fitMap();
   }
 
   _toggleLayer(layer) {
@@ -221,6 +253,8 @@ export default class MapCard extends LitElement {
         this.requestUpdate();
       }
     });
+    // Render the buttons immediately when setup() runs from firstUpdated().
+    this.requestUpdate();
   }
 
   _toggleClustering() {
