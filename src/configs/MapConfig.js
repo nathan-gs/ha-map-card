@@ -123,7 +123,7 @@ export default class MapConfig {
     // Allow as none array
     let wms = this._setConfigWithDefault(inputConfig.wms, []);
     this.wms = (this._setConfigWithDefault(Array.isArray(wms) ? wms : [wms], [])).map((wms) => {
-      return new WmsLayerConfig(wms.url, wms.options, wms.history, null, wms.name, wms.visible);
+      return new WmsLayerConfig(wms.url, wms.options, wms.history, null, wms.name, wms.visible, wms.button, wms.dark_mode_filter);
     });
 
     // GeoJSON layers from Home Assistant entity attributes
@@ -148,7 +148,7 @@ export default class MapConfig {
     let tile_layers = this._setConfigWithDefault(inputConfig.tile_layers, []);
     this.tileLayers = (this._setConfigWithDefault(Array.isArray(tile_layers) ? tile_layers : [tile_layers], [])).map((tile) => {
       const options = { maxZoom: effectiveMaxZoom, ...(tile.options ?? {}) };
-      return new TileLayerConfig(tile.url, options, tile.history, null, tile.name, tile.visible);
+      return new TileLayerConfig(tile.url, options, tile.history, null, tile.name, tile.visible, tile.button, tile.dark_mode_filter);
     });
 
     // Vector (MapLibre GL / MVT) overlay layers, allow single object or array

@@ -85,6 +85,7 @@ export default class MapCard extends LitElement {
     try {
       this.pluginsRenderService.setup();
       this.tileLayersService.setup();
+      this._watchLayerButtons();
       this.geoJsonRenderService.setup();
       this.entitiesRenderService.setup();
       this.initialViewRenderService.setup();
@@ -150,6 +151,12 @@ export default class MapCard extends LitElement {
 
     }
 
+    let buttonIndex = 0;
+    const resetTop = this._buttonTop(buttonIndex++);
+    const clusterTop = this._config.clusterMarkers ? this._buttonTop(buttonIndex++) : 0;
+    const focusHistoryTop = this._config.focusHistoryToggle ? this._buttonTop(buttonIndex++) : 0;
+    const layerButtonBaseIndex = buttonIndex;
+
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
             <ha-card header="${this._config.title}">
@@ -157,7 +164,7 @@ export default class MapCard extends LitElement {
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
-                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._buttonTop(0)}px; left: 3px; z-index: 1;'
+                    style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${resetTop}px; left: 3px; z-index: 1;'
                     @click=${this._fitMap}
                     tabindex="0"
                   >
@@ -166,7 +173,7 @@ export default class MapCard extends LitElement {
                   ${this._config.clusterMarkers ? html`
                     <ha-icon-button
                       label='Toggle grouping'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._buttonTop(1)}px; left: 3px; z-index: 1;'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${clusterTop}px; left: 3px; z-index: 1;'
                       @click=${this._toggleClustering}
                       tabindex="0"
                     >
@@ -178,13 +185,31 @@ export default class MapCard extends LitElement {
                       class='focus-history-toggle'
                       label='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
                       title='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
-                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${this._buttonTop(this._config.clusterMarkers ? 2 : 1)}px; left: 3px; z-index: 1;'
+                      style='${this._isDarkMode() ? "color:#ffffff;" : "color:#000000;"} position: absolute; top: ${focusHistoryTop}px; left: 3px; z-index: 1;'
                       @click=${this._toggleFocusHistory}
                       tabindex="0"
                     >
                       <ha-icon icon="${this._config.focusFollow.includeHistory ? "mdi:map-marker-path" : "mdi:map-marker-multiple"}"></ha-icon>
                     </ha-icon-button>
                   ` : ''}
+                  ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
+                    const isOn = Boolean(this.map?.hasLayer(button.layer));
+                    const color = isOn ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
+                    const top = this._buttonTop(layerButtonBaseIndex + idx);
+                    return html`
+                    <ha-icon-button
+                      class='layer-button'
+                      label='${isOn ? `Hide ${button.label}` : `Show ${button.label}`}'
+                      title='${button.label}'
+                      aria-pressed='${isOn ? "true" : "false"}'
+                      style='color:${color} position: absolute; top: ${top}px; left: 3px; z-index: 1;'
+                      @click=${() => this._toggleLayer(button.layer)}
+                      tabindex="0"
+                    >
+                      <ha-icon icon="${button.icon}"></ha-icon>
+                    </ha-icon-button>
+                  `;
+                  })}
                 </div>
               </div>
             </ha-card>
@@ -213,6 +238,23 @@ export default class MapCard extends LitElement {
     focusFollow.includeHistory = !focusFollow.includeHistory;
     this.requestUpdate();
     this._fitMap();
+  }
+
+  _toggleLayer(layer) {
+    this.tileLayersService?.toggleLayer(layer);
+  }
+
+  // Redraw the layer buttons whenever one of their layers is shown or hidden,
+  // from the button or from the layer control, so the highlight stays right.
+  _watchLayerButtons() {
+    if (!this.tileLayersService?.layerButtons?.length) return;
+    this.map.on("layeradd layerremove", (e) => {
+      if (this.tileLayersService?.hasLayerButton(e.layer)) {
+        this.requestUpdate();
+      }
+    });
+    // Render the buttons immediately when setup() runs from firstUpdated().
+    this.requestUpdate();
   }
 
   _toggleClustering() {
@@ -558,6 +600,11 @@ export default class MapCard extends LitElement {
          own dark cartography. */
       .leaflet-tile-pane .leaflet-tile {
         filter: var(--map-filter);
+      }
+      /* Layers with dark_mode_filter: false (e.g. satellite imagery) keep
+         their own colours. */
+      .leaflet-tile-pane .map-card-no-dark-filter .leaflet-tile {
+        filter: none;
       }
       /* The only rules the MapLibre canvas needs from its stylesheet; the
          rest styles controls and popups we do not render. Absolute positioning

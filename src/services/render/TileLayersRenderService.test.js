@@ -21,6 +21,44 @@ describe("TileLayersRenderService", () => {
       expect(new TileLayersRenderService().setup).toBeDefined();
     });
 
+    it("collects layers with a button, named or not, hidden or shown", async () => {
+      jest.spyOn(L.control, "layers").mockReturnValue({ addTo: jest.fn() });
+      const map = { addLayer: jest.fn() };
+      const urlResolver = { resolveUrl: (u) => u, registerLayer: jest.fn() };
+      const satellite = new TileLayerConfig("https://sat.example/{z}/{y}/{x}", {}, null, null, "Satellite", false, "mdi:satellite-variant");
+      const plain = new TileLayerConfig("https://plain.example/{z}/{x}/{y}.png", {}, null, null, "Plain", true);
+      const clouds = new WmsLayerConfig("https://clouds.example/wms", {}, null, null, null, true, true);
+
+      const service = new TileLayersRenderService(map, [satellite, plain], [clouds], urlResolver, {}, {}, false);
+      await service.setup();
+
+      expect(service.layerButtons.map((b) => [b.label, b.icon])).toEqual([
+        ["Satellite", "mdi:satellite-variant"],
+        ["WMS 1", "mdi:layers"],
+      ]);
+      expect(service.hasLayerButton(service.layerButtons[0].layer)).toBe(true);
+      expect(service.hasLayerButton({})).toBe(false);
+    });
+
+    it("toggleLayer shows a hidden layer and hides a shown one", () => {
+      const layer = {};
+      const shown = new Set();
+      const map = {
+        hasLayer: (l) => shown.has(l),
+        addLayer: jest.fn((l) => shown.add(l)),
+        removeLayer: jest.fn((l) => shown.delete(l)),
+      };
+      const service = new TileLayersRenderService(map, [], [], null, {}, {}, false);
+
+      service.toggleLayer(layer);
+      expect(map.addLayer).toHaveBeenCalledWith(layer);
+      expect(shown.has(layer)).toBe(true);
+
+      service.toggleLayer(layer);
+      expect(map.removeLayer).toHaveBeenCalledWith(layer);
+      expect(shown.has(layer)).toBe(false);
+    });
+
     it("adds a Leaflet layer control when layers have names and respects visible: false (#115)", async () => {
       const addTo = jest.fn();
       const control = { addTo };

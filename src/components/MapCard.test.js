@@ -282,6 +282,52 @@ describe('MapCard', () => {
     expect(card.entitiesRenderService.render).toHaveBeenLastCalledWith(card.hass);
   });
 
+  describe('layer buttons', () => {
+    it('_toggleLayer hands the layer to the tile layers service', () => {
+      const layer = {};
+      card.tileLayersService = { toggleLayer: jest.fn() };
+
+      card._toggleLayer(layer);
+
+      expect(card.tileLayersService.toggleLayer).toHaveBeenCalledWith(layer);
+    });
+
+    it('_watchLayerButtons redraws only when a button layer is added or removed', () => {
+      const buttonLayer = {};
+      let handler;
+      card.map = { on: jest.fn((events, fn) => { handler = fn; }) };
+      card.tileLayersService = {
+        layerButtons: [{ layer: buttonLayer }],
+        hasLayerButton: (l) => l === buttonLayer,
+      };
+
+      card._watchLayerButtons();
+
+      expect(card.map.on).toHaveBeenCalledWith('layeradd layerremove', expect.any(Function));
+      expect(card.requestUpdate).toHaveBeenCalledTimes(1);
+      handler({ layer: {} });
+      expect(card.requestUpdate).toHaveBeenCalledTimes(1);
+      handler({ layer: buttonLayer });
+      expect(card.requestUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it('_watchLayerButtons does nothing when no layer has a button', () => {
+      card.map = { on: jest.fn() };
+      card.tileLayersService = { layerButtons: [] };
+
+      card._watchLayerButtons();
+
+      expect(card.map.on).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('dark mode filter opt-out', () => {
+    it('styles drop the filter for tiles in a layer with the opt-out class', () => {
+      const cssText = String(MapCard.styles);
+      expect(cssText).toContain('.leaflet-tile-pane .map-card-no-dark-filter .leaflet-tile');
+    });
+  });
+
   describe('_hasZoomControl', () => {
     it('is on by default', () => {
       card._config = { mapOptions: {} };

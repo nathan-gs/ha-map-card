@@ -15,6 +15,19 @@ describe("MapConfig", () => {
       expect(mapConfig.mapOptions.dragging).toBe(true);
     });
 
+    it("passes dark_mode_filter through to tile_layers and wms", () => {
+      const mapConfig = new MapConfig({
+        x: 0.1,
+        y: 0.1,
+        tile_layers: [{ url: "https://sat.example/{z}/{y}/{x}", dark_mode_filter: false }, { url: "https://plain.example/{z}/{x}/{y}.png" }],
+        wms: [{ url: "https://wms.example/wms", dark_mode_filter: false }],
+      });
+
+      expect(mapConfig.tileLayers.map((l) => l.darkModeFilter)).toEqual([false, true]);
+      expect(mapConfig.wms[0].darkModeFilter).toBe(false);
+      expect(mapConfig.tileLayers[0].options.className).toBe("map-card-no-dark-filter");
+    });
+
     it("focus_history_toggle is off by default and on when set", () => {
       expect(new MapConfig({ x: 0.1, y: 0.1 }).focusHistoryToggle).toBe(false);
       expect(new MapConfig({ x: 0.1, y: 0.1, focus_history_toggle: true }).focusHistoryToggle).toBe(true);
