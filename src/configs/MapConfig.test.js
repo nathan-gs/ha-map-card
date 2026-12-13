@@ -15,6 +15,11 @@ describe("MapConfig", () => {
       expect(mapConfig.mapOptions.dragging).toBe(true);
     });
 
+    it("focus_history_toggle is off by default and on when set", () => {
+      expect(new MapConfig({ x: 0.1, y: 0.1 }).focusHistoryToggle).toBe(false);
+      expect(new MapConfig({ x: 0.1, y: 0.1, focus_history_toggle: true }).focusHistoryToggle).toBe(true);
+    });
+
     it("allows disabling the default tile layer", () => {
       const mapConfig = new MapConfig({
         x: 0.1,

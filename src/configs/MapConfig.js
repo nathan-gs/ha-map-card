@@ -61,6 +61,8 @@ export default class MapConfig {
   /** @type {boolean} */
   clusterMarkers;
   /** @type {boolean} */
+  focusHistoryToggle;
+  /** @type {boolean} */
   layerControl;
 
   /** @type {boolean} */
@@ -83,6 +85,9 @@ export default class MapConfig {
     // Enable marker clustering (default: false)
     this.clusterMarkers = this._setConfigWithDefault(inputConfig.cluster_markers, false);
     this.layerControl = Boolean(inputConfig.layer_control);
+
+    // Show a button that switches whether the fit includes history (default: false)
+    this.focusHistoryToggle = Boolean(inputConfig.focus_history_toggle);
 
     // Enable debug messaging.
     // Card is quite chatty with this enabled.
