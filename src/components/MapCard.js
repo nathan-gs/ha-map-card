@@ -211,7 +211,9 @@ export default class MapCard extends LitElement {
                   ` : ''}
                   ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
                     const isOn = Boolean(this.map?.hasLayer(button.layer));
-                    const color = isOn ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
+                    // With an icon per state the icon shows the state; with one icon, colour does.
+                    const highlight = isOn && !button.iconOff;
+                    const color = highlight ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
                     const top = this._buttonTop(layerButtonBaseIndex + idx);
                     return html`
                     <ha-icon-button
@@ -223,7 +225,7 @@ export default class MapCard extends LitElement {
                       @click=${() => this._toggleLayer(button.layer)}
                       tabindex="0"
                     >
-                      <ha-icon icon="${button.icon}"></ha-icon>
+                      <ha-icon icon="${isOn || !button.iconOff ? button.icon : button.iconOff}"></ha-icon>
                     </ha-icon-button>
                   `;
                   })}

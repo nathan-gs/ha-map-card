@@ -15,6 +15,24 @@ describe("LayerConfig", () => {
       expect(new LayerConfig("url", {}, null, null, "Satellite", false, " mdi:satellite-variant ").buttonIcon).toBe("mdi:satellite-variant");
     });
 
+    it("takes one icon per state from { on, off }", () => {
+      const layerConfig = new LayerConfig("url", {}, null, null, "Satellite", false, { on: "mdi:satellite-variant", off: " mdi:map-outline " });
+      expect(layerConfig.buttonIcon).toBe("mdi:satellite-variant");
+      expect(layerConfig.buttonIconOff).toBe("mdi:map-outline");
+    });
+
+    it("falls back to the default on-icon and no off-icon in the object form", () => {
+      const layerConfig = new LayerConfig("url", {}, null, null, "Satellite", false, { off: "mdi:map-outline" });
+      expect(layerConfig.buttonIcon).toBe("mdi:layers");
+      expect(layerConfig.buttonIconOff).toBe("mdi:map-outline");
+      expect(new LayerConfig("url", {}, null, null, "Satellite", false, { on: "mdi:satellite-variant" }).buttonIconOff).toBeNull();
+    });
+
+    it("has no off-icon for the single-icon forms", () => {
+      expect(new LayerConfig("url", {}, null, null, "Satellite", false, true).buttonIconOff).toBeNull();
+      expect(new LayerConfig("url", {}, null, null, "Satellite", false, "mdi:satellite-variant").buttonIconOff).toBeNull();
+    });
+
     it("ignores false, empty and other values", () => {
       [false, "", "  ", 1, {}].forEach((value) => {
         expect(new LayerConfig("url", {}, null, null, "Satellite", false, value).buttonIcon).toBeNull();

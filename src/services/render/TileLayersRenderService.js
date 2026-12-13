@@ -33,7 +33,7 @@ export default class TileLayersService {
   vectorLayers = [];
   /**
    * Layers that asked for a one-tap on-map button, in config order.
-   * @type {{label: string, icon: string, layer: L.Layer}[]}
+   * @type {{label: string, icon: string, iconOff: string|null, layer: L.Layer}[]}
    */
   layerButtons = [];
 
@@ -118,7 +118,7 @@ export default class TileLayersService {
         overlays[label] = leafletLayer;
       }
       if (leafletLayer && l.buttonIcon) {
-        this.layerButtons.push({ label, icon: l.buttonIcon, layer: leafletLayer });
+        this.layerButtons.push({ label, icon: l.buttonIcon, iconOff: l.buttonIconOff ?? null, layer: leafletLayer });
       }
     });
   }
