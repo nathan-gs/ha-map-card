@@ -20,6 +20,12 @@ export default class LayerConfig {
    */
   buttonIcon;
   /**
+   * Icon shown on the button while the layer is hidden, or null to use buttonIcon
+   * in both states (the button is then highlighted while the layer is shown).
+   * @type {string|null}
+   */
+  buttonIconOff;
+  /**
    * false keeps this layer's tiles in their own colours in dark mode.
    * @type {boolean}
    */
@@ -35,10 +41,18 @@ export default class LayerConfig {
     this.options = {...{attribution: attribution, referrerPolicy: "origin-when-cross-origin"}, ...options};
     this.name = name || null;
     this.visible = visible !== false;
-    // button: true for the default icon, or an icon such as mdi:satellite-variant
-    this.buttonIcon = button === true
-      ? LayerConfig.DEFAULT_BUTTON_ICON
-      : (typeof button === "string" && button.trim() !== "" ? button.trim() : null);
+    // button: true for the default icon, an icon such as mdi:satellite-variant,
+    // or { on, off } for one icon per state, e.g. satellite vs map.
+    const icon = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+    this.buttonIconOff = null;
+    if (button === true) {
+      this.buttonIcon = LayerConfig.DEFAULT_BUTTON_ICON;
+    } else if (button && typeof button === "object" && !Array.isArray(button) && (icon(button.on) || icon(button.off))) {
+      this.buttonIcon = icon(button.on) ?? LayerConfig.DEFAULT_BUTTON_ICON;
+      this.buttonIconOff = icon(button.off);
+    } else {
+      this.buttonIcon = icon(button);
+    }
     this.darkModeFilter = darkModeFilter !== false;
     if (!this.darkModeFilter) {
       // Leaflet puts options.className on the layer's container, which the

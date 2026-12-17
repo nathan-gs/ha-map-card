@@ -15,6 +15,7 @@ import { createBaseLayer, MAP_MIN_ZOOM, MAP_MAX_ZOOM } from '../leaflet/BaseLaye
 import { ensureMapTilesToken } from '../services/HaMapTilesTokenService.js';
 import PluginsRenderService from '../services/render/PluginsRenderService.js';
 import GeoJsonRenderService from '../services/render/GeoJsonRenderService.js';
+import SpreadMarkersRenderService from '../services/render/SpreadMarkersRenderService.js';
 
 export default class MapCard extends LitElement {
   static get properties() {
@@ -45,6 +46,8 @@ export default class MapCard extends LitElement {
   tileLayersService;
   /** @type {EntitiesRenderService} */
   entitiesRenderService;
+  /** @type {SpreadMarkersRenderService|undefined} */
+  spreadMarkersService;
   /** @type {InitialViewRenderService} */
   initialViewRenderService;
   /** @type {PluginsRenderService} */
@@ -77,6 +80,13 @@ export default class MapCard extends LitElement {
     }
     this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode(), this.hass);
     this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom });
+    if (this._config.spreadMarkers) {
+      this.spreadMarkersService = new SpreadMarkersRenderService(
+        this.map,
+        () => this.entitiesRenderService?.entities ?? [],
+        () => !this.entitiesRenderService?.clusterMarkers
+      );
+    }
     this.initialViewRenderService = new InitialViewRenderService(this.map, this._config, this.hass, this.entitiesRenderService);
 
     this.pluginsRenderService = new PluginsRenderService(this.map, this.hass, this._config.plugins);
@@ -88,6 +98,7 @@ export default class MapCard extends LitElement {
       this._watchLayerButtons();
       this.geoJsonRenderService.setup();
       this.entitiesRenderService.setup();
+      this.spreadMarkersService?.setup();
       this.initialViewRenderService.setup();
 
       this.setupNeeded = false;
@@ -141,6 +152,7 @@ export default class MapCard extends LitElement {
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
       this.entitiesRenderService.render(this.hass);
+      this.spreadMarkersService?.update();
       this.initialViewRenderService.render(this.hass);
 
       if (!this.hasError && this.hadError) {
@@ -211,7 +223,9 @@ export default class MapCard extends LitElement {
                   ` : ''}
                   ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
                     const isOn = Boolean(this.map?.hasLayer(button.layer));
-                    const color = isOn ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
+                    // With an icon per state the icon shows the state; with one icon, colour does.
+                    const highlight = isOn && !button.iconOff;
+                    const color = highlight ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
                     const top = this._buttonTop(layerButtonBaseIndex + idx);
                     return html`
                     <ha-icon-button
@@ -223,7 +237,7 @@ export default class MapCard extends LitElement {
                       @click=${() => this._toggleLayer(button.layer)}
                       tabindex="0"
                     >
-                      <ha-icon icon="${button.icon}"></ha-icon>
+                      <ha-icon icon="${isOn || !button.iconOff ? button.icon : button.iconOff}"></ha-icon>
                     </ha-icon-button>
                   `;
                   })}
@@ -276,6 +290,7 @@ export default class MapCard extends LitElement {
 
   _toggleClustering() {
     this.entitiesRenderService?.toggleClustering();
+    this.spreadMarkersService?.update();
   }
 
   _toggleFollowPause() {
@@ -468,6 +483,8 @@ export default class MapCard extends LitElement {
     this.pluginsRenderService?.cleanup();
     this.tileLayersService?.cleanup?.();
     this.geoJsonRenderService?.cleanup();
+    this.spreadMarkersService?.cleanup();
+    this.spreadMarkersService = undefined;
     this.entitiesRenderService?.cleanup();
     this.initialViewRenderService?.cleanup?.();
     this.baseLayer?.cleanup();

@@ -61,6 +61,8 @@ export default class MapConfig {
   /** @type {boolean} */
   clusterMarkers;
   /** @type {boolean} */
+  spreadMarkers;
+  /** @type {boolean} */
   focusHistoryToggle;
   /** @type {boolean} */
   layerControl;
@@ -84,6 +86,9 @@ export default class MapConfig {
 
     // Enable marker clustering (default: false)
     this.clusterMarkers = this._setConfigWithDefault(inputConfig.cluster_markers, false);
+    // Draw markers that share a spot apart, with leader lines (default: false).
+    // Clustering takes precedence while it is on.
+    this.spreadMarkers = Boolean(inputConfig.spread_markers);
     this.layerControl = Boolean(inputConfig.layer_control);
 
     // Show a button that switches whether the fit includes history (default: false)
