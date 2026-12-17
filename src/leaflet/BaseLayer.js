@@ -2,6 +2,7 @@ import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
 import TileLayer from "./TileLayer.js";
 import Logger from "../util/Logger.js";
 import { ensureMapTilesToken, refreshMapTilesToken, withMapTilesToken } from "../services/HaMapTilesTokenService.js";
+import { ensureRTLTextPlugin } from "./rtlTextPlugin.js";
 
 // On the map, not the layer: only Leaflet tile layers report their own limits,
 // and marker clustering throws without a maximum. The floor is 1 because at
@@ -377,6 +378,7 @@ export function createBaseLayer({
     }
 
     try {
+      ensureRTLTextPlugin();
       layer = createVectorLayerFn({
         style,
         // Draws CJK, kana and hangul with a device font (matching HA's /static/map/ glyph subset).

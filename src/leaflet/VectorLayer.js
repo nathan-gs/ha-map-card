@@ -2,6 +2,7 @@ import L from "leaflet";
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
 import { acquireWebGLOverlaySlot, loadStyle, registerStyleTemplates, releaseWebGLOverlaySlot, resolveWorkerRequest, safeRemove, supportsWebGL2, whenMapReady } from "./BaseLayer.js";
 import { ensureMapTilesToken, refreshMapTilesToken } from "../services/HaMapTilesTokenService.js";
+import { ensureRTLTextPlugin } from "./rtlTextPlugin.js";
 import Logger from "../util/Logger.js";
 
 export default class VectorLayer extends L.Layer {
@@ -81,6 +82,7 @@ export default class VectorLayer extends L.Layer {
 
       let glLayer = null;
       try {
+        ensureRTLTextPlugin();
         glLayer = this._createVectorLayerFn({
           localIdeographFontFamily: "sans-serif",
           ...restOptions,
