@@ -231,6 +231,11 @@ describe('EntityHistoryManager', () => {
       expect(entityHistoryManager.historyLayerGroup).toBeNull();
       expect(entityHistoryManager.history).toBeNull();
     });
+    it('ignores late react() entries arriving after cleanup()', () => {
+      entityHistoryManager.cleanup();
+      expect(() => entityHistoryManager.react({ originalEntityId: entity.id })).not.toThrow();
+      expect(entity.react).not.toHaveBeenCalled();
+    });
   });
 
   describe('update guard', () => {

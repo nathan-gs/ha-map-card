@@ -679,5 +679,15 @@ describe('Entity place pill (display: pill)', () => {
       expect(entity.map.distance).not.toHaveBeenCalled();
       expect(formatSpy).toHaveBeenCalledTimes(1);
     });
+    it('updates marker extraCssClasses when setDarkMode() is called', () => {
+      const entity = makeEntity('marker', 'home');
+      entity._markerEl = { extraCssClasses: '' };
+      entity.setDarkMode(true);
+      expect(entity.darkMode).toBe(true);
+      expect(entity._markerEl.extraCssClasses).toBe('dark');
+      entity.setDarkMode(false);
+      expect(entity.darkMode).toBe(false);
+      expect(entity._markerEl.extraCssClasses).toBe('');
+    });
   });
 });

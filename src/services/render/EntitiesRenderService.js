@@ -1,4 +1,4 @@
-import L, {LayerGroup, LatLngBounds} from "leaflet";
+import L, {LatLngBounds} from "leaflet";
 import "leaflet.markercluster";
 import EntityConfig from "../../configs/EntityConfig";
 import Entity from "../../models/Entity";
@@ -220,6 +220,13 @@ export default class EntitiesRenderService {
       this._isAutoFitting = false;
       throw e;
     }
+  }
+
+  setDarkMode(isDarkMode) {
+    this.isDarkMode = Boolean(isDarkMode);
+    this.entities.forEach((entity) => {
+      entity.setDarkMode?.(this.isDarkMode);
+    });
   }
 
   cleanup() {

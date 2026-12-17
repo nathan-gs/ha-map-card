@@ -149,6 +149,9 @@ export default class EntityHistoryManager {
     }
 
     if(this.hasHistory) {
+      if (!this.history) {
+        return;
+      }
       this.history.react(entry);
       if (this._updateTimeout) clearTimeout(this._updateTimeout);
       this._updateTimeout = setTimeout(() => this.update(), 100);

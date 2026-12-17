@@ -53,7 +53,7 @@ export default class HaHistoryService {
 
       if(this.connection[entityId]) this.unsubscribeEntity(entityId);
 
-      this.connection[entityId] = this.hass.connection.subscribeMessage(
+      const sub = this.hass.connection.subscribeMessage(
         (message) => {
           // entities providing results
           Object.entries(message?.states ?? {}).map(([messageEntityId, value]) => {
@@ -71,9 +71,12 @@ export default class HaHistoryService {
           
         },
         params);
-      this.connection[entityId].catch((error) => {
+      this.connection[entityId] = sub;
+      sub.catch((error) => {
         Logger.error(`[HaHistoryService] Subscription rejected by server for entity ${entityId} (start_time: ${params.start_time}, end_time: ${params.end_time ?? 'now'}): ${JSON.stringify(error)}`, error);
-        this.connection[entityId] = undefined;
+        if (this.connection[entityId] === sub) {
+          this.connection[entityId] = undefined;
+        }
       });
       Logger.debug(`[HaHistoryService] successfully subscribed to history from ${entityId} showing ${params.start_time} till ${params.end_time ?? 'now'}`);
       Logger.debug(`[HaHistoryService] ${entityId} is connected to ${trackerEntityIds.length} location sources.`);
@@ -89,7 +92,7 @@ export default class HaHistoryService {
   }
 
   unsubscribeEntity(entityId) {
-      this.connection[entityId]?.then((unsub) => unsub?.());
+      this.connection[entityId]?.then((unsub) => unsub?.()).catch?.(() => {});
       this.connection[entityId] = undefined;
       Logger.debug("[HaHistoryService] unsubscribed history for " + entityId);
   }

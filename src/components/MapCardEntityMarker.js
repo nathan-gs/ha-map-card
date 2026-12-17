@@ -260,7 +260,9 @@ export default class MapCardEntityMarker extends LitElement {
         line-height: 1;
       }
       .place-pill.dark,
-      .place-pill.dark .pill-badge {
+      .place-pill.dark .pill-badge,
+      .place-pill-wrap.dark .place-pill,
+      .place-pill-wrap.dark .pill-badge {
         color: #ffffff;
         background: #1c1c1c;
       }

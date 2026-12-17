@@ -442,6 +442,7 @@ export default class Entity {
         this.marker.addTo(this.map);
       }
       this._lastSetLatLng = this.latLng;
+      this._currentTitle = this.title;
       this._currentPlaceIcon = this.placeIcon;
       this._clusterGroup = clusterGroup;
       this._setupPillZoomListener();
@@ -596,6 +597,13 @@ export default class Entity {
       });
     }
     return marker;
+  }
+
+  setDarkMode(darkMode) {
+    this.darkMode = Boolean(darkMode);
+    if (this._markerEl) {
+      this._markerEl.extraCssClasses = this.darkMode ? "dark" : "";
+    }
   }
 
   cleanup(clusterGroup = null) {

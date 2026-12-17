@@ -53,6 +53,12 @@ export default class HaLinkedEntityService {
       );
       // Track connection for entity
       this.connections[entity] = connection;
+      connection?.catch?.((error) => {
+        Logger.warn(`[HaLinkedEntityService] Subscription failed for ${entity}`, error);
+        if (this.connections[entity] === connection) {
+          delete this.connections[entity];
+        }
+      });
   }
 
   // Register listener

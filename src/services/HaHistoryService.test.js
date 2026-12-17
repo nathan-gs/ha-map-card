@@ -102,5 +102,27 @@ describe("HaHistoryService", () => {
       await Promise.resolve();
       expect(unsub).toHaveBeenCalledTimes(1);
     });
+    it("does not clobber a newer subscription when a superseded subscription rejects", async () => {
+      let rejectFirst;
+      const firstSub = new Promise((_, rej) => { rejectFirst = rej; });
+      const secondSub = Promise.resolve(jest.fn());
+      const hass = {
+        states: { "person.a": { attributes: {} } },
+        connection: {
+          subscribeMessage: jest.fn()
+            .mockReturnValueOnce(firstSub)
+            .mockReturnValueOnce(secondSub),
+        },
+      };
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      const service = new HaHistoryService(hass);
+      service.subscribe("person.a", new Date(), undefined, () => {}, true);
+      service.subscribe("person.a", new Date(), undefined, () => {}, true);
+
+      rejectFirst(new Error("stale failure"));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(service.connection["person.a"]).toBe(secondSub);
+    });
   });
 });
