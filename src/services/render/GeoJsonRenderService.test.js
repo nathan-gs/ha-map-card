@@ -131,5 +131,6 @@ describe('GeoJsonRenderService', () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+    expect(service._getNestedValue([{ geometry: { type: 'Point' } }], '[0].geometry')).toEqual({ type: 'Point' });
   });
 });

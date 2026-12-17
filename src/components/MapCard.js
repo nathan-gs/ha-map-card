@@ -147,6 +147,7 @@ export default class MapCard extends LitElement {
         }
         this.baseLayer?.setDarkMode(isDark);
         this.tileLayersService?.setDarkMode?.(isDark);
+        this.entitiesRenderService?.setDarkMode?.(isDark);
       }
       this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
@@ -388,10 +389,16 @@ export default class MapCard extends LitElement {
       this.entitiesRenderService &&
       this._sameConfigExceptEntities(previousConfig, config);
 
+    const previousFocusFollow = this._config?.focusFollow;
     this.config = config;
     this._config = newMapConfig;
 
     if (entitiesOnlyChanged) {
+      if (previousFocusFollow) {
+        newMapConfig.focusFollow.includeHistory = previousFocusFollow.includeHistory;
+      }
+      this.entitiesRenderService.focusFollowConfig = newMapConfig.focusFollow;
+
       const changedEntityIds = this._getChangedEntityIds(
         previousConfig.entities ?? [],
         config.entities ?? []

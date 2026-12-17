@@ -17,11 +17,11 @@ export default class TileLayersService {
   wmsLayersConfig = [];
   /** @type {[VectorLayerConfig]} */
   vectorLayersConfig = [];
-  /** @type {HaUrlResolveService} */
+  /** @type {import("../../services/HaUrlResolveService").default} */
   urlResolver;
-  /** @type {LinkedEntityService} */
+  /** @type {import("../../services/HaLinkedEntityService").default} */
   linkedEntityService;
-  /** @type {DateRangeManager} */
+  /** @type {import("../../services/HaDateRangeService").default} */
   dateRangeManager;
   /** @type {boolean} */
   layerControl = false;
@@ -99,11 +99,14 @@ export default class TileLayersService {
   cleanup() {
     this.vectorLayers.forEach((layer) => layer.cleanup());
     this.vectorLayers = [];
+    this.layerButtons = [];
+    this.layersControl?.remove?.();
+    this.layersControl = null;
   }
 
   /**
    * @param {L.Map} map
-   * @param {[LayerConfig]} configs  
+   * @param {[import("../../configs/LayerConfig").default]} configs
    * @param {string} layerType 
    * @param {object} overlays
    */

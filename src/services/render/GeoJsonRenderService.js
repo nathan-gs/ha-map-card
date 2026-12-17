@@ -165,7 +165,8 @@ export default class GeoJsonRenderService {
 
     // Parse path: handle both dot notation and array brackets
     // "routes[0].geometry" -> ["routes", "0", "geometry"]
-    const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+    // "[0].geometry" -> ["0", "geometry"]
+    const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
 
     let current = obj;
     for (const part of parts) {
