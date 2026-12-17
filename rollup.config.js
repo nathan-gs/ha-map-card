@@ -1,5 +1,25 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import commonjs from '@rollup/plugin-commonjs';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
+
+/**
+ * Inline @mapbox/mapbox-gl-rtl-text as a string export so MapLibre GL can
+ * lazily load it from a same-origin blob URL with zero external CDN requests (#282).
+ */
+function inlineRtlTextPlugin() {
+  return {
+    name: 'inline-rtl-text-plugin',
+    load(id) {
+      if (/[/\\]src[/\\]leaflet[/\\]rtlTextPluginSource\.js$/.test(id)) {
+        const pluginPath = resolve('node_modules/@mapbox/mapbox-gl-rtl-text/dist/mapbox-gl-rtl-text.js');
+        const source = readFileSync(pluginPath, 'utf8');
+        return `export default ${JSON.stringify(source)};`;
+      }
+      return null;
+    },
+  };
+}
 
 /**
  * leaflet.markercluster@1.5.3 references global `L` at both load time and
@@ -30,5 +50,5 @@ export default {
     file: 'dist/map-card.js',
     format: 'cjs'
   },
-  plugins: [nodeResolve(), bindMarkerClusterLeaflet(), commonjs()]
+  plugins: [inlineRtlTextPlugin(), nodeResolve(), bindMarkerClusterLeaflet(), commonjs()]
 };
