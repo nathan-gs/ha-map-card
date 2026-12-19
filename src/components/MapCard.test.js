@@ -824,5 +824,24 @@ describe('MapCard', () => {
       card.dir = 'ltr';
       expect(card._isRTL()).toBe(false);
     });
+
+    it('accepts geo_location_sources without entities and rebuilds when geo_location_sources changes (#70)', () => {
+      card.setConfig({ geo_location_sources: ['blitzortung'] });
+      expect(card._config.geoLocationSources).toHaveLength(1);
+      expect(card._config.geoLocationSources[0].source).toBe('blitzortung');
+
+      card.setupNeeded = false;
+      card.map = {};
+      card.entitiesRenderService = { reconfigure: jest.fn() };
+
+      // Changing only entities keeps setupNeeded = false
+      card.setConfig({ geo_location_sources: ['blitzortung'], entities: ['zone.home'] });
+      expect(card.setupNeeded).toBe(false);
+      expect(card.entitiesRenderService.reconfigure).toHaveBeenCalledTimes(1);
+
+      // Changing geo_location_sources triggers a rebuild
+      card.setConfig({ geo_location_sources: ['all'], entities: ['zone.home'] });
+      expect(card.setupNeeded).toBe(true);
+    });
   });
 });

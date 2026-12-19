@@ -1,4 +1,5 @@
 import FocusFollowConfig from "../../configs/FocusFollowConfig";
+import GeoLocationSourceConfig from "../../configs/GeoLocationSourceConfig";
 import EntitiesRenderService from "./EntitiesRenderService";
 import L, { LatLng, latLng } from "leaflet";
 import Entity from "../../models/Entity";
@@ -1009,6 +1010,129 @@ describe("EntitiesRenderService", () => {
       expect(() => service.runAutoFit(() => { throw new Error("fail"); })).toThrow("fail");
       expect(service._isAutoFitting).toBe(false);
       expect(map.off).toHaveBeenCalledWith("moveend", expect.any(Function));
+    });
+  });
+
+  describe("geo_location_sources (#70)", () => {
+    it("discovers matching geo_location entities on setup and dynamically adds/removes them on render", async () => {
+      const createdIds = [];
+      const cleanedIds = [];
+      const mockMap = { addLayer: jest.fn(), off: jest.fn() };
+      const initialHass = {
+        states: {
+          "zone.home": { state: "zoning", attributes: { latitude: 51.0, longitude: 3.0 } },
+          "geo_location.strike_1": { state: "10", attributes: { source: "blitzortung", latitude: 51.1, longitude: 3.1 } },
+          "geo_location.quake_1": { state: "50", attributes: { source: "usgs_earthquakes_feed", latitude: 52.0, longitude: 4.0 } },
+        },
+      };
+      const staticCfg = new EntityConfig("zone.home", { historyStart: null, historyEnd: "now" });
+      const sources = [
+        new GeoLocationSourceConfig({ source: "blitzortung", display: "icon", color: "yellow", size: 16 }),
+      ];
+
+      const service = new EntitiesRenderService(
+        mockMap,
+        initialHass,
+        new FocusFollowConfig("none"),
+        [staticCfg],
+        {},
+        {},
+        {},
+        false,
+        false,
+        null,
+        sources,
+        { historyStart: null, historyEnd: "now" }
+      );
+      service._createEntity = jest.fn((cfg) => {
+        createdIds.push(cfg.id);
+        return {
+          id: cfg.id,
+          config: cfg,
+          hass: service.hass,
+          latLng: new LatLng(51.1, 3.1),
+          update: jest.fn(),
+          cleanup: jest.fn(() => cleanedIds.push(cfg.id)),
+        };
+      });
+
+      service.setup();
+      expect(service.entities.map((e) => e.id)).toEqual(["zone.home", "geo_location.strike_1"]);
+      expect(service.entities[1].config.color).toBe("yellow");
+      expect(service.entities[1].config.display).toBe("icon");
+      expect(service.entities[1].config.size).toBe(16);
+
+      // Re-rendering with the exact same states reference does no work
+      await service.render(initialHass);
+      expect(createdIds).toEqual(["zone.home", "geo_location.strike_1"]);
+
+      // A new lightning strike arrives and the old one expires
+      const nextHass = {
+        states: {
+          "zone.home": initialHass.states["zone.home"],
+          "geo_location.strike_2": { state: "8", attributes: { source: "blitzortung", latitude: 51.2, longitude: 3.2 } },
+        },
+      };
+      await service.render(nextHass);
+      expect(service.entities.map((e) => e.id)).toEqual(["zone.home", "geo_location.strike_2"]);
+      expect(cleanedIds).toEqual(["geo_location.strike_1"]);
+
+      // Unchanged strike_2 is NOT recreated on subsequent state changes
+      const strike2Ref = service.entities[1];
+      await service.render({
+        states: {
+          ...nextHass.states,
+          "sensor.unrelated": { state: "42", attributes: {} },
+        },
+      });
+      expect(service.entities[1]).toBe(strike2Ref);
+
+      service.cleanup();
+      expect(cleanedIds).toContain("geo_location.strike_2");
+      expect(service._dynamicGeoEntities.size).toBe(0);
+    });
+
+    it("gives explicit entities precedence over geo_location_sources and supports 'all' + reconfigure", () => {
+      const mockMap = { addLayer: jest.fn(), off: jest.fn() };
+      const hass = {
+        states: {
+          "geo_location.strike_1": { state: "10", attributes: { source: "blitzortung", latitude: 51.1, longitude: 3.1 } },
+          "geo_location.quake_1": { state: "50", attributes: { source: "usgs", latitude: 52.0, longitude: 4.0 } },
+        },
+      };
+      const overrideCfg = new EntityConfig({ entity: "geo_location.strike_1", color: "red" }, { historyStart: null, historyEnd: "now" });
+      const sources = [new GeoLocationSourceConfig("all")];
+
+      const service = new EntitiesRenderService(
+        mockMap,
+        hass,
+        new FocusFollowConfig("none"),
+        [overrideCfg],
+        {},
+        {},
+        {},
+        false,
+        false,
+        null,
+        sources,
+        { historyStart: null, historyEnd: "now" }
+      );
+      service._createEntity = jest.fn((cfg) => ({
+        id: cfg.id,
+        config: cfg,
+        hass: service.hass,
+        update: jest.fn(),
+        cleanup: jest.fn(),
+      }));
+
+      service.setup();
+      // strike_1 appears once with explicit red config; quake_1 is discovered via 'all'
+      expect(service.entities.map((e) => e.id)).toEqual(["geo_location.strike_1", "geo_location.quake_1"]);
+      expect(service.entities[0].config.color).toBe("red");
+
+      // Reconfigure removes static override for strike_1 -> strike_1 is picked up dynamically
+      service.reconfigure([], hass, new Set(["geo_location.strike_1"]));
+      expect(service.entities.map((e) => e.id)).toEqual(["geo_location.quake_1", "geo_location.strike_1"]);
     });
   });
 });

@@ -411,4 +411,23 @@ describe("MapConfig vector_style (#203)", () => {
     expect(customCfg.mapStyle.colors.water).toBe("#0055aa");
     expect(customCfg.mapStyle.layers.building).toBe(false);
   });
+
+  it("parses geo_location_sources as array or single entry and allows omitting x/y/entities (#70)", () => {
+    const arrCfg = new MapConfig({
+      geo_location_sources: [
+        "blitzortung",
+        { source: "usgs_earthquakes_feed", display: "icon", color: "orange", size: 28 },
+      ],
+    });
+    expect(arrCfg.geoLocationSources).toHaveLength(2);
+    expect(arrCfg.geoLocationSources[0].source).toBe("blitzortung");
+    expect(arrCfg.geoLocationSources[1].source).toBe("usgs_earthquakes_feed");
+    expect(arrCfg.geoLocationSources[1].options.color).toBe("orange");
+
+    const singleCfg = new MapConfig({
+      geo_location_sources: "all",
+    });
+    expect(singleCfg.geoLocationSources).toHaveLength(1);
+    expect(singleCfg.geoLocationSources[0].isAll).toBe(true);
+  });
 });
