@@ -227,6 +227,122 @@ describe('GeoJson', () => {
     });
   });
 
+  describe('encoded polyline support (#108)', () => {
+    const GOOGLE_POLYLINE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
+
+    it('auto-decodes an encoded polyline string attribute into a GeoJSON LineString Feature', () => {
+      mockEntity.attributes = {
+        summary_polyline: GOOGLE_POLYLINE,
+      };
+
+      const config = new GeoJsonConfig('summary_polyline', '#FC4C02');
+      const geoJson = new GeoJson(config, mockEntity);
+      geoJson.setup();
+
+      expect(L.geoJSON).toHaveBeenCalledWith(
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [-120.2, 38.5],
+              [-120.95, 40.7],
+              [-126.453, 43.252],
+            ],
+          },
+          properties: {},
+        },
+        expect.any(Object)
+      );
+    });
+
+    it('supports nested attribute paths such as map.summary_polyline', () => {
+      mockEntity.attributes = {
+        map: { summary_polyline: GOOGLE_POLYLINE },
+      };
+
+      const config = new GeoJsonConfig({ attribute: 'map.summary_polyline', color: '#FC4C02' }, '#ff0000');
+      const geoJson = new GeoJson(config, mockEntity);
+      geoJson.setup();
+
+      expect(L.geoJSON).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Feature',
+          geometry: expect.objectContaining({ type: 'LineString' }),
+        }),
+        expect.any(Object)
+      );
+    });
+
+    it('respects explicit format: polyline and custom precision', () => {
+      mockEntity.attributes = {
+        route: '??A@',
+      };
+
+      const config = new GeoJsonConfig(
+        { attribute: 'route', format: 'polyline', precision: 6 },
+        '#ff0000'
+      );
+      const geoJson = new GeoJson(config, mockEntity);
+      geoJson.setup();
+
+      expect(L.geoJSON).toHaveBeenCalledWith(
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [-0.000001, 0.000001],
+            ],
+          },
+          properties: {},
+        },
+        expect.any(Object)
+      );
+    });
+
+    it('logs an error when format is polyline and the string is invalid', () => {
+      mockEntity.attributes = { route: 'not a valid polyline' };
+      const config = new GeoJsonConfig({ attribute: 'route', format: 'polyline' }, '#ff0000');
+      const geoJson = new GeoJson(config, mockEntity);
+      geoJson.setup();
+
+      expect(L.geoJSON).not.toHaveBeenCalled();
+      expect(Logger.error).toHaveBeenCalled();
+    });
+
+    it('does not decode polylines when format is explicitly geojson', () => {
+      mockEntity.attributes = { route: GOOGLE_POLYLINE };
+      const config = new GeoJsonConfig({ attribute: 'route', format: 'geojson' }, '#ff0000');
+      const geoJson = new GeoJson(config, mockEntity);
+      geoJson.setup();
+
+      expect(L.geoJSON).not.toHaveBeenCalled();
+      expect(Logger.error).toHaveBeenCalled();
+    });
+
+    it('decodes an array of encoded polyline strings as a MultiLineString', () => {
+      mockEntity.attributes = {
+        routes: [GOOGLE_POLYLINE, GOOGLE_POLYLINE],
+      };
+
+      const config = new GeoJsonConfig('routes', '#FC4C02');
+      const geoJson = new GeoJson(config, mockEntity);
+      geoJson.setup();
+
+      expect(L.geoJSON).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Feature',
+          geometry: expect.objectContaining({
+            type: 'MultiLineString',
+          }),
+        }),
+        expect.any(Object)
+      );
+    });
+  });
+
   describe('_createTooltipContent', () => {
     it('should create tooltip from properties', () => {
       const config = new GeoJsonConfig('zone_data', '#ff0000');

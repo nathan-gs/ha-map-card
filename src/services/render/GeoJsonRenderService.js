@@ -1,6 +1,7 @@
 import L from "leaflet";
 import GeoJsonLayerConfig from "../../configs/GeoJsonLayerConfig.js";
 import Logger from "../../util/Logger.js";
+import { decodePolylineToGeoJson } from "../../util/PolylineDecoder.js";
 
 /**
  * Service to render GeoJSON layers from Home Assistant entity data
@@ -104,11 +105,16 @@ export default class GeoJsonRenderService {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} fetching GeoJSON from ${config.url}`);
       }
-      let data = await response.json();
-      if (config.attribute) {
-        data = this._getNestedValue(data, config.attribute);
+      let data;
+      if (config.format === 'polyline' && !config.attribute && typeof response.text === 'function') {
+        data = (await response.text()).trim();
+      } else {
+        data = await response.json();
+        if (config.attribute) {
+          data = this._getNestedValue(data, config.attribute);
+        }
       }
-      const geoJsonData = this._normalizeGeoJson(data);
+      const geoJsonData = this._normalizeGeoJson(data, config);
       if (geoJsonData && this.layers.has(key)) {
         layer.clearLayers();
         layer.addData(geoJsonData);
@@ -140,8 +146,11 @@ export default class GeoJsonRenderService {
       // Get data from a specific attribute path
       data = this._getNestedValue(entityState.attributes, config.attribute);
     } else {
-      // Try to use the entire attributes object or state as GeoJSON
-      data = entityState.attributes.geojson || entityState.attributes;
+      // Try common GeoJSON / polyline attributes, then entity state (in polyline mode) or attributes
+      data = entityState.attributes?.geojson
+        ?? entityState.attributes?.polyline
+        ?? entityState.attributes?.summary_polyline
+        ?? (config.format === 'polyline' ? entityState.state : entityState.attributes);
     }
 
     if (!data) {
@@ -150,7 +159,7 @@ export default class GeoJsonRenderService {
     }
 
     // Convert to proper GeoJSON format if needed
-    return this._normalizeGeoJson(data);
+    return this._normalizeGeoJson(data, config);
   }
 
   /**
@@ -181,16 +190,30 @@ export default class GeoJsonRenderService {
 
   /**
    * Normalize data to valid GeoJSON format
-   * @param {object} data - Raw data that might be GeoJSON
+   * @param {*} data - Raw data that might be GeoJSON or an encoded polyline
+   * @param {{ format?: string, precision?: number }} [options]
    * @returns {object|null} Valid GeoJSON object or null
    */
-  _normalizeGeoJson(data) {
+  _normalizeGeoJson(data, options = {}) {
     if (!data) return null;
+
+    const format = options?.format ?? 'auto';
+    const precision = options?.precision ?? 5;
+
+    if (format === 'polyline') {
+      return decodePolylineToGeoJson(data, precision, { minPoints: 1 });
+    }
 
     if (typeof data === 'string') {
       try {
         data = JSON.parse(data);
       } catch (e) {
+        if (format === 'auto') {
+          const decoded = decodePolylineToGeoJson(data, precision, { minPoints: 2 });
+          if (decoded) {
+            return decoded;
+          }
+        }
         Logger.debug(`[GeoJsonRenderService]: Failed to parse GeoJSON string`, e);
         return null;
       }
@@ -228,7 +251,7 @@ export default class GeoJsonRenderService {
       };
     }
 
-    // If it's an array of coordinates (simple line)
+    // If it's an array of coordinates (simple line) or encoded polyline strings
     if (Array.isArray(data) && data.length > 0) {
       // Check if it's an array of [lng, lat] pairs
       if (Array.isArray(data[0]) && data[0].length >= 2 &&
@@ -241,6 +264,12 @@ export default class GeoJsonRenderService {
           },
           properties: {}
         };
+      }
+      if (format === 'auto' && data.every((item) => typeof item === 'string')) {
+        const decoded = decodePolylineToGeoJson(data, precision, { minPoints: 2 });
+        if (decoded) {
+          return decoded;
+        }
       }
     }
 

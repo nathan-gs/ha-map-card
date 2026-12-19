@@ -391,12 +391,14 @@ geojson:
 
 | name           | Default        | note                                                                                         |
 |----------------|----------------|----------------------------------------------------------------------------------------------|
-| `attribute`    | `geo_location` | The entity attribute containing the GeoJSON data                                             |
+| `attribute`    | `geo_location` | The entity attribute containing the GeoJSON or encoded polyline data (supports dot/bracket paths like `map.summary_polyline`) |
 | `color`        | Entity color   | Color for the GeoJSON features (lines and fills)                                             |
 | `weight`       | 3              | Line weight for GeoJSON features                                                             |
 | `opacity`      | 1.0            | Opacity of lines                                                                             |
 | `fill_opacity` | 0.2            | Opacity of filled areas                                                                      |
 | `hide_marker`  | false          | When set to `true`, hides the default entity marker and only displays the GeoJSON           |
+| `format`       | `auto`         | `auto`, `geojson`, or `polyline`. In `auto` mode, Google/Strava encoded polyline strings (and arrays of polylines) are decoded automatically when JSON parsing does not apply. |
+| `precision`    | 5              | Decimal precision for encoded polylines (`5` for Google/Strava, `6` for Valhalla/OSRM/Mapbox polyline6; `polyline_precision` is accepted as an alias). |
 
 **Supported GeoJSON types:**
 - Point, MultiPoint
@@ -444,14 +446,26 @@ geojson:
 
 | name           | Default   | note                                                                 |
 |----------------|-----------|----------------------------------------------------------------------|
-| `entity`       |           | HA entity ID containing GeoJSON data (required unless `url` is set)  |
-| `url`          |           | Local (`/local/...`) or external HTTP URL serving GeoJSON JSON       |
-| `attribute`    |           | Optional nested attribute/JSON path (e.g. `routes[0].geometry`)      |
+| `entity`       |           | HA entity ID containing GeoJSON or encoded polyline data (required unless `url` is set) |
+| `url`          |           | Local (`/local/...`) or external HTTP URL serving GeoJSON JSON (or raw encoded polyline text with `format: polyline`) |
+| `attribute`    |           | Optional nested attribute/JSON path (e.g. `routes[0].geometry`, `map.summary_polyline`). When omitted, checks `geojson`, `polyline`, and `summary_polyline` attributes automatically. |
 | `color`        | `#3388ff` | Line/border color                                                    |
 | `width`        | 3         | Line width                                                           |
 | `fill_color`   | `color`   | Fill color for polygons                                              |
 | `fill_opacity` | 0.2       | Fill opacity (`0`–`1`)                                               |
 | `opacity`      | 1.0       | Line opacity (`0`–`1`)                                               |
+| `format`       | `auto`    | `auto`, `geojson`, or `polyline` (Google/Strava encoded polylines)   |
+| `precision`    | 5         | Decimal precision for encoded polylines (`5` for Google/Strava, `6` for polyline6; `polyline_precision` alias supported) |
+
+**Encoded polylines (Strava / Google):**
+```yaml
+type: custom:map-card
+geojson:
+  - entity: sensor.strava_last_ride
+    attribute: summary_polyline
+    color: '#FC4C02'
+    width: 4
+```
 
 ### WMS and tile_layers options
 

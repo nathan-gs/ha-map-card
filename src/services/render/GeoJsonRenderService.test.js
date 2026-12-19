@@ -133,4 +133,117 @@ describe('GeoJsonRenderService', () => {
     }
     expect(service._getNestedValue([{ geometry: { type: 'Point' } }], '[0].geometry')).toEqual({ type: 'Point' });
   });
+
+  it('auto-decodes Strava/Google encoded polylines from entity attributes (#108)', () => {
+    const layer = { addTo: jest.fn(), clearLayers: jest.fn(), addData: jest.fn(), remove: jest.fn() };
+    jest.spyOn(L, 'geoJSON').mockReturnValue(layer);
+    const polyline = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
+    const hass = {
+      states: {
+        'sensor.strava_last_ride': {
+          state: 'Morning Run',
+          attributes: {
+            summary_polyline: polyline,
+          },
+        },
+      },
+    };
+    const service = new GeoJsonRenderService({}, hass, [
+      new GeoJsonLayerConfig({ entity: 'sensor.strava_last_ride', color: '#FC4C02' }),
+    ]);
+
+    service.setup();
+    service.render(hass);
+
+    expect(layer.addData).toHaveBeenCalledWith({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-120.2, 38.5],
+          [-120.95, 40.7],
+          [-126.453, 43.252],
+        ],
+      },
+      properties: {},
+    });
+  });
+
+  it('supports explicit format: polyline from entity state, nested attributes, precision 6, and arrays (#108)', () => {
+    const layer = { addTo: jest.fn(), clearLayers: jest.fn(), addData: jest.fn(), remove: jest.fn() };
+    jest.spyOn(L, 'geoJSON').mockReturnValue(layer);
+    const hass = {
+      states: {
+        'sensor.polyline_state': {
+          state: '??A@',
+          attributes: {},
+        },
+      },
+    };
+    const service = new GeoJsonRenderService({}, hass, [
+      new GeoJsonLayerConfig({
+        entity: 'sensor.polyline_state',
+        format: 'polyline',
+        precision: 6,
+      }),
+    ]);
+
+    service.setup();
+    service.render(hass);
+
+    expect(layer.addData).toHaveBeenCalledWith({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [-0.000001, 0.000001],
+        ],
+      },
+      properties: {},
+    });
+
+    // MultiLineString from array of polyline strings
+    const multi = service._normalizeGeoJson(['_p~iF~ps|U_ulLnnqC_mqNvxq`@', '_p~iF~ps|U_ulLnnqC_mqNvxq`@']);
+    expect(multi.geometry.type).toBe('MultiLineString');
+    expect(multi.geometry.coordinates).toHaveLength(2);
+
+    // Explicit geojson format rejects polyline strings
+    expect(service._normalizeGeoJson('_p~iF~ps|U_ulLnnqC_mqNvxq`@', { format: 'geojson' })).toBeNull();
+  });
+
+  it('fetches raw encoded polyline text when format: polyline is used with url (#108)', async () => {
+    const layer = { addTo: jest.fn(), clearLayers: jest.fn(), addData: jest.fn(), remove: jest.fn() };
+    jest.spyOn(L, 'geoJSON').mockReturnValue(layer);
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      text: jest.fn().mockResolvedValue('_p~iF~ps|U_ulLnnqC_mqNvxq`@\n'),
+    });
+
+    try {
+      const service = new GeoJsonRenderService({}, { states: {} }, [
+        new GeoJsonLayerConfig({ url: '/local/ride.polyline', format: 'polyline' }),
+      ]);
+      service.setup();
+      service.render({ states: {} });
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(layer.addData).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Feature',
+          geometry: expect.objectContaining({
+            type: 'LineString',
+            coordinates: [
+              [-120.2, 38.5],
+              [-120.95, 40.7],
+              [-126.453, 43.252],
+            ],
+          }),
+        })
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

@@ -114,5 +114,37 @@ describe('GeoJsonConfig', () => {
       );
       expect(config.hideMarker).toBe(false);
     });
+
+    it('should default format to auto and precision to 5', () => {
+      const strConfig = new GeoJsonConfig('summary_polyline', '#ff0000');
+      expect(strConfig.format).toBe('auto');
+      expect(strConfig.precision).toBe(5);
+
+      const objConfig = new GeoJsonConfig({ attribute: 'summary_polyline' }, '#ff0000');
+      expect(objConfig.format).toBe('auto');
+      expect(objConfig.precision).toBe(5);
+    });
+
+    it('should parse format and precision / polyline_precision options', () => {
+      const polylineConfig = new GeoJsonConfig(
+        { attribute: 'polyline', format: 'polyline', precision: 6 },
+        '#ff0000'
+      );
+      expect(polylineConfig.format).toBe('polyline');
+      expect(polylineConfig.precision).toBe(6);
+
+      const aliasConfig = new GeoJsonConfig(
+        { attribute: 'polyline', format: 'geojson', polyline_precision: 6 },
+        '#ff0000'
+      );
+      expect(aliasConfig.format).toBe('geojson');
+      expect(aliasConfig.precision).toBe(6);
+
+      const invalidFormat = new GeoJsonConfig(
+        { attribute: 'polyline', format: 'unknown' },
+        '#ff0000'
+      );
+      expect(invalidFormat.format).toBe('auto');
+    });
   });
 });

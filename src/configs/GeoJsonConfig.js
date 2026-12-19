@@ -15,6 +15,10 @@ export default class GeoJsonConfig {
   fillOpacity;
   /** @type {boolean} */
   hideMarker;
+  /** @type {string} Data format: 'auto', 'geojson', or 'polyline' */
+  format;
+  /** @type {number} Decimal precision for encoded polylines (5 for Google/Strava, 6 for polyline6) */
+  precision;
 
   /**
    * @param {object|string|boolean} config 
@@ -36,6 +40,8 @@ export default class GeoJsonConfig {
       this.opacity = 1.0;
       this.fillOpacity = 0.2;
       this.hideMarker = false;
+      this.format = 'auto';
+      this.precision = 5;
       return;
     }
 
@@ -48,12 +54,14 @@ export default class GeoJsonConfig {
       this.opacity = config.opacity !== undefined ? config.opacity : 1.0;
       this.fillOpacity = config.fill_opacity !== undefined ? config.fill_opacity : 0.2;
       this.hideMarker = config.hide_marker !== undefined ? config.hide_marker : false;
+      this.format = ['auto', 'geojson', 'polyline'].includes(config.format) ? config.format : 'auto';
+      this.precision = config.precision ?? config.polyline_precision ?? 5;
     } else {
       this.enabled = false;
     }
 
     Logger.debug(
-      `[GeoJsonConfig]: created with enabled: ${this.enabled}, attribute: ${this.attribute}, color: ${this.color}, weight: ${this.weight}, opacity: ${this.opacity}, fillOpacity: ${this.fillOpacity}, hideMarker: ${this.hideMarker}`
+      `[GeoJsonConfig]: created with enabled: ${this.enabled}, attribute: ${this.attribute}, color: ${this.color}, weight: ${this.weight}, opacity: ${this.opacity}, fillOpacity: ${this.fillOpacity}, hideMarker: ${this.hideMarker}, format: ${this.format}, precision: ${this.precision}`
     );
   }
 }
