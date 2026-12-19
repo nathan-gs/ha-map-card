@@ -691,3 +691,180 @@ describe('Entity place pill (display: pill)', () => {
     });
   });
 });
+
+describe('Entity templated icon and picture (#134)', () => {
+  const baseConfig = {
+    circleConfig: {},
+    geoJsonConfig: {},
+    color: 'red',
+    size: 48,
+    zIndexOffset: 0,
+    tapAction: {},
+    css: '',
+    positionUpdateThreshold: 10,
+    pillCalloutMinZoom: 15,
+  };
+
+  it('resolves {{ states(...) }} and {{ state_attr(...) }} templates for icon and picture synchronously and updates marker in place', () => {
+    const mockMarker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn() };
+    const localMap = { distance: jest.fn(() => 0), getZoom: jest.fn(() => 14), whenReady: jest.fn() };
+    const localHass = {
+      states: {
+        'device_tracker.bike': {
+          state: 'not_home',
+          attributes: { friendly_name: 'Bike', latitude: 51.2, longitude: 3.6, icon: 'mdi:fallback', entity_picture: '/local/fallback.png' },
+        },
+        'sensor.bike_icon': { state: 'mdi:bicycle', attributes: { pic: '/local/bike_moving.png' } },
+      },
+      hassUrl: jest.fn((url) => `https://ha.local${url}`),
+    };
+    const cfg = {
+      ...baseConfig,
+      id: 'device_tracker.bike',
+      display: 'marker',
+      icon: "{{ states('sensor.bike_icon') }}",
+      picture: "{{ state_attr('sensor.bike_icon', 'pic') }}",
+    };
+
+    const entity = new Entity(cfg, localHass, localMap, {}, {}, {}, false);
+    expect(entity.icon).toBe('mdi:bicycle');
+    expect(entity.picture).toBe('https://ha.local/local/bike_moving.png');
+
+    entity.createMapMarker = jest.fn(() => {
+      entity._markerEl = { icon: entity.icon, picture: entity.picture };
+      return mockMarker;
+    });
+    entity.setup();
+    expect(entity._markerEl.icon).toBe('mdi:bicycle');
+    expect(entity._markerEl.picture).toBe('https://ha.local/local/bike_moving.png');
+
+    // Update sensor state and attribute -> updates marker element without recreating marker
+    entity.hass = {
+      ...localHass,
+      states: {
+        ...localHass.states,
+        'sensor.bike_icon': { state: 'mdi:bicycle-electric', attributes: { pic: '/local/bike_parked.png' } },
+      },
+    };
+    entity.update();
+    expect(entity.createMapMarker).toHaveBeenCalledTimes(1);
+    expect(entity._markerEl.icon).toBe('mdi:bicycle-electric');
+    expect(entity._markerEl.picture).toBe('https://ha.local/local/bike_parked.png');
+
+    // Empty resolved template falls back to entity attributes
+    entity.hass = {
+      ...localHass,
+      states: {
+        ...localHass.states,
+        'sensor.bike_icon': { state: '', attributes: {} },
+      },
+    };
+    entity.update();
+    expect(entity._markerEl.icon).toBe('mdi:fallback');
+    expect(entity._markerEl.picture).toBe('https://ha.local/local/fallback.png');
+  });
+
+  it('subscribes via HA render_template for full Jinja2 icon/picture templates and unsubscribes on cleanup', async () => {
+    const callbacks = [];
+    const unsubSpies = [jest.fn(), jest.fn()];
+    let callIdx = 0;
+    const localMap = { distance: jest.fn(() => 0), getZoom: jest.fn(() => 14), whenReady: jest.fn() };
+    const localHass = {
+      states: {
+        'sensor.elevator': {
+          state: 'ACTIVE',
+          attributes: { friendly_name: 'Elevator', latitude: 52.5, longitude: 13.4 },
+        },
+      },
+      hassUrl: jest.fn((url) => url),
+      connection: {
+        subscribeMessage: jest.fn((cb) => {
+          callbacks.push(cb);
+          return Promise.resolve(unsubSpies[callIdx++]);
+        }),
+      },
+    };
+    const cfg = {
+      ...baseConfig,
+      id: 'sensor.elevator',
+      display: 'icon',
+      icon: "{% if is_state(entity, 'ACTIVE') %}mdi:elevator{% else %}mdi:elevator-off{% endif %}",
+      picture: "{% if is_state(entity, 'ACTIVE') %}/local/ok.png{% else %}/local/err.png{% endif %}",
+    };
+
+    const entity = new Entity(cfg, localHass, localMap, {}, {}, {}, false);
+    const mockMarker = { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn() };
+    entity.createMapMarker = jest.fn(() => {
+      entity._markerEl = { icon: '', picture: '' };
+      return mockMarker;
+    });
+    entity.setup();
+
+    expect(localHass.connection.subscribeMessage).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+
+    // Deliver icon template result
+    callbacks[0]({ result: 'mdi:elevator' });
+    expect(entity._markerEl.icon).toBe('mdi:elevator');
+    // display: 'icon' keeps picture cleared even when picture template renders
+    callbacks[1]({ result: '/local/ok.png' });
+    expect(entity._markerEl.picture).toBe('');
+
+    // Deliver updated icon template result
+    callbacks[0]({ result: 'mdi:elevator-off' });
+    expect(entity._markerEl.icon).toBe('mdi:elevator-off');
+
+    // Cleanup unsubscribes both template subscriptions
+    entity.cleanup();
+    expect(unsubSpies[0]).toHaveBeenCalledTimes(1);
+    expect(unsubSpies[1]).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects display mode rules for templated icon/picture in pill and state modes', () => {
+    const localMap = { distance: jest.fn(() => 0), getZoom: jest.fn(() => 14), whenReady: jest.fn() };
+    const localHass = {
+      states: {
+        'person.alice': {
+          state: 'home',
+          attributes: { friendly_name: 'Alice', latitude: 51.2, longitude: 3.6 },
+        },
+        'zone.home': {
+          state: 'zoning',
+          attributes: { friendly_name: 'Home', icon: 'mdi:home' },
+        },
+        'sensor.pic': { state: '/local/alice.png', attributes: {} },
+        'sensor.ico': { state: 'mdi:star', attributes: {} },
+      },
+      hassUrl: jest.fn((url) => url),
+      formatEntityState: jest.fn(() => 'home'),
+    };
+
+    const pillEntity = new Entity(
+      { ...baseConfig, id: 'person.alice', display: 'pill', icon: "{{ states('sensor.ico') }}", picture: "{{ states('sensor.pic') }}" },
+      localHass,
+      localMap,
+      {},
+      {},
+      {},
+      false
+    );
+    pillEntity._markerEl = { icon: 'old', picture: 'old' };
+    pillEntity._syncMarkerIconAndPicture();
+    expect(pillEntity._markerEl.icon).toBe('');
+    expect(pillEntity._markerEl.picture).toBe('/local/alice.png');
+
+    const stateEntity = new Entity(
+      { ...baseConfig, id: 'person.alice', display: 'state', icon: "{{ states('sensor.ico') }}", picture: "{{ states('sensor.pic') }}" },
+      localHass,
+      localMap,
+      {},
+      {},
+      {},
+      false
+    );
+    stateEntity._markerEl = { icon: 'old', picture: 'old' };
+    stateEntity._syncMarkerIconAndPicture();
+    expect(stateEntity._markerEl.icon).toBe('');
+    expect(stateEntity._markerEl.picture).toBe('');
+  });
+});
