@@ -27,6 +27,8 @@ export default class TileLayersService {
   layerControl = false;
   /** @type {boolean} */
   darkMode = false;
+  /** @type {boolean} */
+  isRtl = false;
   /** @type {L.Control.Layers|null} */
   layersControl = null;
   /** @type {VectorLayer[]} */
@@ -37,7 +39,7 @@ export default class TileLayersService {
    */
   layerButtons = [];
 
-  constructor(map, tileLayersConfig, wmsLayersConfig, urlResolver, linkedEntityService, dateRangeManager, layerControl = false, vectorLayersConfig = [], darkMode = false, hass = null) {
+  constructor(map, tileLayersConfig, wmsLayersConfig, urlResolver, linkedEntityService, dateRangeManager, layerControl = false, vectorLayersConfig = [], darkMode = false, hass = null, isRtl = false) {
     this.map = map;
     this.tileLayersConfig = tileLayersConfig;
     this.wmsLayersConfig = wmsLayersConfig;
@@ -48,6 +50,7 @@ export default class TileLayersService {
     this.layerControl = Boolean(layerControl);
     this.darkMode = Boolean(darkMode);
     this.hass = hass;
+    this.isRtl = Boolean(isRtl);
   }
 
   async setup() {
@@ -57,8 +60,21 @@ export default class TileLayersService {
     this._addVectorLayers(this.map, this.vectorLayersConfig, overlays);
 
     if (Object.keys(overlays).length > 0) {
-      this.layersControl = L.control.layers(null, overlays).addTo(this.map);
+      const options = this.isRtl ? { position: 'topleft' } : undefined;
+      this.layersControl = (options
+        ? L.control.layers(null, overlays, options)
+        : L.control.layers(null, overlays)
+      ).addTo(this.map);
     }
+  }
+
+  /**
+   * Reposition the layer control when RTL direction changes at runtime.
+   * @param {boolean} isRtl
+   */
+  setRtl(isRtl) {
+    this.isRtl = Boolean(isRtl);
+    this.layersControl?.setPosition?.(this.isRtl ? 'topleft' : 'topright');
   }
 
   async render() {}

@@ -81,7 +81,7 @@ export default class MapCard extends LitElement {
     if (this._config.historyDateSelection) {
       this.dateRangeManager = new HaDateRangeService(this.hass);
     }
-    this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode(), this.hass);
+    this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode(), this.hass, this._isRTL());
     this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom });
     if (this._config.spreadMarkers) {
       this.spreadMarkersService = new SpreadMarkersRenderService(
@@ -152,6 +152,16 @@ export default class MapCard extends LitElement {
         this.tileLayersService?.setDarkMode?.(isDark);
         this.entitiesRenderService?.setDarkMode?.(isDark);
       }
+      const isRtl = this._isRTL();
+      if (isRtl !== Boolean(this._lastRtl)) {
+        this._lastRtl = isRtl;
+        const mapEl = this.shadowRoot?.querySelector('#map');
+        if (mapEl?.classList?.toggle) {
+          mapEl.classList.toggle('rtl', isRtl);
+        }
+        this.map.zoomControl?.setPosition?.(isRtl ? 'topright' : 'topleft');
+        this.tileLayersService?.setRtl?.(isRtl);
+      }
       this.pluginsRenderService.render(this.hass);
       this.tileLayersService.render();
       this.geoJsonRenderService.render(this.hass);
@@ -168,6 +178,8 @@ export default class MapCard extends LitElement {
     }
 
     const isMapDark = this._isMapSurfaceDark();
+    const isRtl = this._isRTL();
+    const buttonSide = this._buttonSideStyle();
     const iconColor = isMapDark ? "color:#ffffff;" : "color:#000000;";
     const hasClusterButton = Boolean(this._config.clusterMarkers);
     const hasFocusHistoryToggle = Boolean(this._config.focusHistoryToggle);
@@ -182,12 +194,13 @@ export default class MapCard extends LitElement {
 
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
-            <ha-card header="${this._config.title}">
-              <div id="mapContainer" style="${this._getMapContainerStyle()}" @touchstart=${this._stopTouchStart}>
-                <div id="map">
+            <ha-card part="card" header="${this._config.title}">
+              <div id="mapContainer" dir="${isRtl ? 'rtl' : 'ltr'}" class="${isRtl ? 'rtl' : ''}" style="${this._getMapContainerStyle()}" @touchstart=${this._stopTouchStart}>
+                <div id="map" part="map">
                   <ha-icon-button
+                    part="button"
                     label='Reset focus'
-                    style='${iconColor} position: absolute; top: ${resetTop}px; left: 3px; z-index: 1;'
+                    style='${iconColor} position: absolute; top: ${resetTop}px; ${buttonSide} z-index: 1;'
                     @click=${this._fitMap}
                     tabindex="0"
                   >
@@ -195,8 +208,9 @@ export default class MapCard extends LitElement {
                   </ha-icon-button>
                   ${hasClusterButton ? html`
                     <ha-icon-button
+                      part="button"
                       label='Toggle grouping'
-                      style='${iconColor} position: absolute; top: ${clusterTop}px; left: 3px; z-index: 1;'
+                      style='${iconColor} position: absolute; top: ${clusterTop}px; ${buttonSide} z-index: 1;'
                       @click=${this._toggleClustering}
                       tabindex="0"
                     >
@@ -205,10 +219,11 @@ export default class MapCard extends LitElement {
                   ` : ''}
                   ${hasFocusHistoryToggle ? html`
                     <ha-icon-button
+                      part="button"
                       class='focus-history-toggle'
                       label='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
                       title='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
-                      style='${iconColor} position: absolute; top: ${focusHistoryTop}px; left: 3px; z-index: 1;'
+                      style='${iconColor} position: absolute; top: ${focusHistoryTop}px; ${buttonSide} z-index: 1;'
                       @click=${this._toggleFocusHistory}
                       tabindex="0"
                     >
@@ -217,9 +232,10 @@ export default class MapCard extends LitElement {
                   ` : ''}
                   ${hasFollowToggle ? html`
                     <ha-icon-button
+                      part="button"
                       label='${isFollowPaused ? "Resume auto-fit" : "Pause auto-fit"}'
                       title='${isFollowPaused ? "Resume auto-fit" : "Pause auto-fit"}'
-                      style='${iconColor} position: absolute; top: ${followToggleTop}px; left: 3px; z-index: 1;'
+                      style='${iconColor} position: absolute; top: ${followToggleTop}px; ${buttonSide} z-index: 1;'
                       @click=${this._toggleFollowPause}
                       tabindex="0"
                     >
@@ -234,11 +250,12 @@ export default class MapCard extends LitElement {
                     const top = this._buttonTop(layerButtonBaseIndex + idx);
                     return html`
                     <ha-icon-button
+                      part="button"
                       class='layer-button'
                       label='${isOn ? `Hide ${button.label}` : `Show ${button.label}`}'
                       title='${button.label}'
                       aria-pressed='${isOn ? "true" : "false"}'
-                      style='color:${color} position: absolute; top: ${top}px; left: 3px; z-index: 1;'
+                      style='color:${color} position: absolute; top: ${top}px; ${buttonSide} z-index: 1;'
                       @click=${() => this._toggleLayer(button.layer)}
                       tabindex="0"
                     >
@@ -261,6 +278,10 @@ export default class MapCard extends LitElement {
   // Top offset of the nth button in the stack under the zoom control (0 = Reset focus).
   _buttonTop(index) {
     return (this._hasZoomControl() ? 75 : 11) + index * 40;
+  }
+
+  _buttonSideStyle() {
+    return this._isRTL() ? "right: 3px;" : "left: 3px;";
   }
 
   _fitMap() {
@@ -350,7 +371,15 @@ export default class MapCard extends LitElement {
         mapOptions.maxZoom = this._config.effectiveMaxZoom ?? MAP_MAX_ZOOM;
       }
     }
+    const isRtl = this._isRTL();
+    this._lastRtl = isRtl;
     let map = L.map(mapEl, mapOptions);
+    if (isRtl && map.zoomControl?.setPosition) {
+      map.zoomControl.setPosition("topright");
+    }
+    if (isRtl) {
+      mapEl.classList.add("rtl");
+    }
     // Leaflet's _initLayout() writes inline `style="position: relative;"` when
     // the shadow DOM stylesheet isn't resolved yet, which overrides `#map`'s
     // `position: absolute` and collapses `#map` to 0px inside a min-height container (#268).
@@ -566,6 +595,7 @@ export default class MapCard extends LitElement {
     this.scaleControl?.remove?.();
     this.scaleControl = undefined;
     this._lastDarkMode = undefined;
+    this._lastRtl = undefined;
     this.map.remove();
     this.map = undefined;
   }
@@ -593,6 +623,18 @@ export default class MapCard extends LitElement {
       return this._config.mapStyle.isDarkStyle(dark);
     }
     return dark;
+  }
+
+  _isRTL() {
+    const lang = this.hass?.language;
+    const translations = this.hass?.translationMetadata?.translations;
+    if (lang && translations?.[lang]?.isRTL !== undefined) {
+      return Boolean(translations[lang].isRTL);
+    }
+    if (this.dir) {
+      return this.dir.toLowerCase() === "rtl";
+    }
+    return typeof document !== "undefined" && document.dir?.toLowerCase() === "rtl";
   }
 
   static getStubConfig(hass) {
@@ -668,6 +710,10 @@ export default class MapCard extends LitElement {
       .leaflet-top,
       .leaflet-bottom {
         z-index: 1 !important;
+      }
+      #map.rtl .leaflet-control-attribution,
+      #map.rtl .maplibregl-ctrl-bottom-left {
+        direction: ltr;
       }
       .leaflet-tooltip {
         padding: 8px;

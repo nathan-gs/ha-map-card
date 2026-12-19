@@ -168,5 +168,39 @@ describe("TileLayersRenderService", () => {
       expect(Object.keys(overlays)).toEqual(["TILE 1", "WMS 1", "VECTOR 1"]);
       expect(service.vectorLayers[0]._hass).toBe(hass);
     });
+
+    it("positions layer control at topleft in RTL mode and updates on setRtl()", async () => {
+      const setPosition = jest.fn();
+      const addTo = jest.fn();
+      const control = { addTo, setPosition };
+      addTo.mockReturnValue(control);
+      jest.spyOn(L.control, "layers").mockReturnValue(control);
+
+      const map = { addLayer: jest.fn() };
+      const urlResolver = { resolveUrl: (u) => u, registerLayer: jest.fn() };
+      const tileCfg = new TileLayerConfig("https://rain.example/{z}/{x}/{y}.png", {}, null, null, "Rain");
+
+      const service = new TileLayersRenderService(
+        map,
+        [tileCfg],
+        [],
+        urlResolver,
+        {},
+        {},
+        false,
+        [],
+        false,
+        null,
+        true
+      );
+      await service.setup();
+
+      expect(L.control.layers).toHaveBeenCalledWith(null, expect.any(Object), { position: "topleft" });
+
+      service.setRtl(false);
+      expect(setPosition).toHaveBeenLastCalledWith("topright");
+      service.setRtl(true);
+      expect(setPosition).toHaveBeenLastCalledWith("topleft");
+    });
   });
 });

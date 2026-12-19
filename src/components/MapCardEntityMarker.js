@@ -50,13 +50,13 @@ export default class MapCardEntityMarker extends LitElement {
       const pillW = 2 * s + 14;
       const pillH = s + 8;
       const pill = html`
-        <div class="place-pill" style="border-color: ${this.color}; width: ${pillW}px; height: ${pillH}px;">
+        <div part="marker" class="place-pill" style="border-color: ${this.color}; width: ${pillW}px; height: ${pillH}px;">
           <div class="pill-badge" style="border-color: ${this.color}; width: ${s}px; height: ${s}px;">
-            <ha-icon icon="${this.placeIcon}" style="--icon-primary-color: ${this.color}; --mdc-icon-size: ${s - 14}px;"></ha-icon>
+            <ha-icon part="place-icon" icon="${this.placeIcon}" style="--icon-primary-color: ${this.color}; --mdc-icon-size: ${s - 14}px;"></ha-icon>
           </div>
           ${this.picture ? html`
             <div class="pill-badge pill-picture" style="border-color: ${this.color}; width: ${s}px; height: ${s}px;">
-              <div class="entity-picture" style="background-image: url(${this.picture})"></div>
+              <div part="picture" class="entity-picture" style="background-image: url(${this.picture})"></div>
             </div>
           ` : html`
             <div class="pill-badge pill-initials" style="border-color: ${this.color}; color: ${this.color}; width: ${s}px; height: ${s}px; font-size: ${Math.round(s * 0.5)}px;">
@@ -96,6 +96,7 @@ export default class MapCardEntityMarker extends LitElement {
 
     return html`
         <div
+          part="marker"
           class="marker ${this.picture ? "picture" : ""}  ${this.extraCssClasses ? this.extraCssClasses : ""}"
           style=${styleMap({
             "border-color": this.color,
@@ -109,6 +110,7 @@ export default class MapCardEntityMarker extends LitElement {
         </div>
       ${this.badge
         ? html`<map-card-entity-badge
+            exportparts="badge"
             .hass=${this.hass}
             .badge=${this.badge}
             .borderColor=${this.color}
@@ -142,9 +144,9 @@ export default class MapCardEntityMarker extends LitElement {
     if(this.picture) {
       const hasLabel = shouldOverlayPictureLabel(this.prefix, this.suffix, this.label);
       return html`
-        <div class="entity-picture" style="background-image: url(${this.picture})"></div>
+        <div part="picture" class="entity-picture" style="background-image: url(${this.picture})"></div>
         ${hasLabel ? html`
-          <div class="picture-label">
+          <div part="label" class="picture-label">
             <span class="prefix" style="display: ${this.prefix ? 'initial' : 'none'}">${this.prefix}</span>
             ${this.title}
             <span class="suffix" style="display: ${this.suffix ? 'initial' : 'none'}">${this.suffix}</span>
@@ -153,7 +155,7 @@ export default class MapCardEntityMarker extends LitElement {
       `;
     }
     if(this.icon) {
-      return html`<ha-icon icon="${this.icon}" style="color: ${this.color}; --icon-primary-color: ${this.color}; --mdc-icon-size: ${this.size - 10}px;">icon</ha-icon>`
+      return html`<ha-icon part="icon" icon="${this.icon}" style="color: ${this.color}; --icon-primary-color: ${this.color}; --mdc-icon-size: ${this.size - 10}px;">icon</ha-icon>`
     }
     if (!this.prefix && !this.suffix) {
       return this.title;
