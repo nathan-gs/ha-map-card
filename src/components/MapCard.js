@@ -2,6 +2,7 @@
 import L from 'leaflet';
 import { LitElement, html, css } from "lit";
 import MapConfig from "../configs/MapConfig.js"
+import { hasWildcard } from "../configs/EntityFilterConfig.js";
 import HaHistoryService from "../services/HaHistoryService.js"
 import HaDateRangeService from "../services/HaDateRangeService.js"
 import HaLinkedEntityService from "../services/HaLinkedEntityService.js"
@@ -79,7 +80,7 @@ export default class MapCard extends LitElement {
       this.dateRangeManager = new HaDateRangeService(this.hass);
     }
     this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode(), this.hass);
-    this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom });
+    this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom }, this._config.entityFilter, this._config.entityDefaults);
     if (this._config.spreadMarkers) {
       this.spreadMarkersService = new SpreadMarkersRenderService(
         this.map,
@@ -387,7 +388,8 @@ export default class MapCard extends LitElement {
       !this.setupNeeded &&
       this.map &&
       this.entitiesRenderService &&
-      this._sameConfigExceptEntities(previousConfig, config);
+      this._sameConfigExceptEntities(previousConfig, config) &&
+      this._sameWildcardEntities(previousConfig.entities ?? [], config.entities ?? []);
 
     const previousFocusFollow = this._config?.focusFollow;
     this.config = config;
@@ -429,13 +431,19 @@ export default class MapCard extends LitElement {
     return this._serializeConfig(oldMapConfig) === this._serializeConfig(newMapConfig);
   }
 
+  _sameWildcardEntities(oldEntities, newEntities) {
+    const extractWildcards = (list) => list.filter((ent) => hasWildcard(this._getEntityId(ent)));
+    return this._serializeConfig(extractWildcards(oldEntities)) === this._serializeConfig(extractWildcards(newEntities));
+  }
+
   _getChangedEntityIds(oldEntities, newEntities) {
+    const onlyLiteral = (list) => list.filter((ent) => !hasWildcard(this._getEntityId(ent)));
     const oldById = new Map(
-      MapConfig.firstPerEntity(oldEntities).map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(onlyLiteral(oldEntities)).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const newById = new Map(
-      MapConfig.firstPerEntity(newEntities).map((entity) => [this._getEntityId(entity), entity])
+      MapConfig.firstPerEntity(onlyLiteral(newEntities)).map((entity) => [this._getEntityId(entity), entity])
     );
 
     const allIds = new Set([
