@@ -51,6 +51,7 @@ y: 3.652
 | `zoom`                   | 12                                                                                                                           | The zoom level. Ignored unless focus_entity or X & Y coords are set.                               |
 | `card_size`              | 5                                                                                                                            | The Home Assistant card size, or `auto` for a responsive `1:1` square card |
 | `entities`               | []                                                                                                                           | Array of entities, will be listed as markers |
+| `conditions`             | []                                                                                                                           | Optional visibility conditions evaluated per entity (matching Home Assistant's built-in map card: `state`, `numeric_state`, `user`, `screen`, `time`, `and`, `or`, `not`). See [Entity conditions](#entity-conditions). |
 | `wms`                    | []                                                                                                                           | WMS Layers, an array of `WMS` see below      |
 | `geojson`                | []                                                                                                                           | Card-level GeoJSON layers (from an HA `entity` or external/local `url`). See [Card-level GeoJSON layers](#card-level-geojson-layers). |
 | `tile_layers`            | []                                                                                                                           | Tile Layers, an array of `Tile Layers` see below      |
@@ -92,6 +93,25 @@ entities:
 
 
 If `x` & `y` or `focus_entity` is not set it will take the lat/long from the __first entity__.
+
+### Entity conditions
+
+Use `conditions` at the card level (applied to every entity, matching Home Assistant's built-in map card) and/or on individual entries in `entities:` to dynamically show or hide markers without rebuilding the map. Supported condition types: `state` (and legacy `{ entity, state, state_not }`), `numeric_state`, `user`, `screen`, `time`, `and`, `or`, and `not`. Omitting `entity` inside a `state` or `numeric_state` condition automatically evaluates the current map entity.
+
+```yaml
+type: custom:map-card
+conditions:
+  - condition: state
+    state_not: home
+entities:
+  - person.alice
+  - person.bob
+  - entity: device_tracker.car
+    conditions:
+      - condition: numeric_state
+        attribute: speed
+        above: 5
+```
 
 ### Vector / MVT styles
 
@@ -209,6 +229,7 @@ Either the name of the `entity` or:
 | `heading_attribute`    |                                       | Entity attribute (in degrees) used to rotate the marker icon/picture in real time (e.g. `direction`, `course`, `bearing`). |
 | `heading_offset`       | 0                                     | Optional offset in degrees added to `heading_attribute` (e.g. `180` if your icon points down instead of up). |
 | `ignore_if_unavailable` | false                                | When `true`, silently skip this entity if it is missing or unavailable instead of displaying a warning on the map. |
+| `conditions`           | []                                    | Optional visibility conditions for this entity (`state`, `numeric_state`, `user`, `screen`, `time`, `and`, `or`, `not`; omitting `entity` targets this entity). See [Entity conditions](#entity-conditions). |
 | `circle`               |                                       | Display a circle around the marker. <br/>More details [Circle options](#circle-options) |
 | `geojson`              |                                       | Display GeoJSON data from an entity attribute. <br/>More details [GeoJSON options](#geojson-options) |
 

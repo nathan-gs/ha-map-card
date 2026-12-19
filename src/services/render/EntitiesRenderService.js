@@ -8,6 +8,7 @@ import HaDateRangeService from "../HaDateRangeService";
 import HaLinkedEntityService from "../HaLinkedEntityService";
 import HaHistoryService from "../HaHistoryService";
 import FocusFollowConfig from "../../configs/FocusFollowConfig";
+import { checkConditionsMet, extractScreenMediaQueries } from "../../util/ConditionEvaluator";
 
 
 export default class EntitiesRenderService {
@@ -47,8 +48,12 @@ export default class EntitiesRenderService {
 
   /** @type {{entity?: string, x?: number, y?: number}|null} */
   focusCenter = null;
+  /** @type {Array<object>} */
+  conditions = [];
+  /** @type {Array<{ mql: MediaQueryList, listener: () => void }>} */
+  _mediaQueryListeners = [];
 
-  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null) {
+  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, conditions = []) {
     this.map = map;
     this.hass = hass;
     this.focusFollowConfig = focusFollowConfig;
@@ -59,6 +64,7 @@ export default class EntitiesRenderService {
     this.isDarkMode = isDarkMode;
     this.clusterMarkers = clusterMarkers;
     this.focusCenter = focusCenter;
+    this.conditions = Array.isArray(conditions) ? conditions : [];
   }
 
   setup() {
@@ -74,8 +80,11 @@ export default class EntitiesRenderService {
     }
 
     this.entities = this.entityConfigs
+      .filter((configEntity) => this._isEntityConditionMet(configEntity))
       .map((configEntity) => this._createEntity(configEntity))
       .filter((entity) => entity);
+
+    this._setupMediaQueryListeners();
 
     if (!this.focusFollowConfig.isNone && this.focusFollowConfig.hasPause) {
       this._setupFollowPauseListeners();
@@ -128,6 +137,15 @@ export default class EntitiesRenderService {
 
     entityConfigs.forEach((configEntity) => {
       const existingEntity = existingEntities.get(configEntity.id);
+      const visible = this._isEntityConditionMet(configEntity);
+
+      if (!visible) {
+        if (existingEntity) {
+          existingEntity.cleanup(this.markerClusterGroup);
+          existingEntities.delete(configEntity.id);
+        }
+        return;
+      }
 
       if (existingEntity && !changedEntityIds.has(configEntity.id)) {
         existingEntity.hass = hass;
@@ -154,7 +172,113 @@ export default class EntitiesRenderService {
 
     this.entityConfigs = entityConfigs;
     this.entities = nextEntities;
+    this._setupMediaQueryListeners();
     this._lastFollowViewKey = null;
+  }
+
+  /**
+   * Returns true if any card-level or entity-level visibility conditions are set.
+   * @private
+   * @returns {boolean}
+   */
+  _hasAnyConditions() {
+    if (this.conditions?.length > 0) {
+      return true;
+    }
+    return Boolean(this.entityConfigs?.some((cfg) => cfg.conditions?.length > 0));
+  }
+
+  /**
+   * Evaluate combined card-level and entity-level conditions for `configEntity`.
+   * @private
+   * @param {EntityConfig} configEntity
+   * @returns {boolean}
+   */
+  _isEntityConditionMet(configEntity) {
+    const cardConds = this.conditions ?? [];
+    const entConds = configEntity?.conditions ?? [];
+    if (cardConds.length === 0 && entConds.length === 0) {
+      return true;
+    }
+    if (cardConds.length > 0 && !checkConditionsMet(cardConds, this.hass, configEntity.id)) {
+      return false;
+    }
+    if (entConds.length > 0 && !checkConditionsMet(entConds, this.hass, configEntity.id)) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Dynamically show or hide entities as their condition results change.
+   * @private
+   */
+  _syncConditionalEntities() {
+    if (!this._hasAnyConditions()) {
+      return;
+    }
+    const activeById = new Map(this.entities.map((e) => [e.id, e]));
+    const nextEntities = [];
+    let changed = false;
+
+    for (const configEntity of this.entityConfigs) {
+      const existing = activeById.get(configEntity.id);
+      const visible = this._isEntityConditionMet(configEntity);
+
+      if (visible) {
+        if (existing) {
+          nextEntities.push(existing);
+          activeById.delete(configEntity.id);
+        } else {
+          const created = this._createEntity(configEntity);
+          if (created) {
+            nextEntities.push(created);
+            changed = true;
+          }
+        }
+      } else if (existing) {
+        existing.cleanup?.(this.markerClusterGroup);
+        activeById.delete(configEntity.id);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.entities = nextEntities;
+      this._lastFollowViewKey = null;
+    }
+  }
+
+  /**
+   * Watch media queries referenced by `screen` conditions so entities toggle live.
+   * @private
+   */
+  _setupMediaQueryListeners() {
+    this._cleanupMediaQueryListeners();
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const allConditions = [
+      ...(this.conditions ?? []),
+      ...this.entityConfigs.flatMap((cfg) => cfg.conditions ?? []),
+    ];
+    const queries = extractScreenMediaQueries(allConditions);
+    for (const query of queries) {
+      const mql = window.matchMedia(query);
+      const listener = () => this._syncConditionalEntities();
+      if (typeof mql?.addEventListener === "function") {
+        mql.addEventListener("change", listener);
+        this._mediaQueryListeners.push({ mql, listener });
+      }
+    }
+  }
+
+  /** @private */
+  _cleanupMediaQueryListeners() {
+    for (const { mql, listener } of this._mediaQueryListeners) {
+      mql.removeEventListener?.("change", listener);
+    }
+    this._mediaQueryListeners = [];
   }
 
   _setupFollowPauseListeners() {
@@ -244,6 +368,7 @@ export default class EntitiesRenderService {
       this.map.off('dragend', this._scheduleResume);
       this.map.off('zoomend', this._scheduleResume);
     }
+    this._cleanupMediaQueryListeners();
     this.entities.forEach((entity) => {
       entity.cleanup?.(this.markerClusterGroup);
     });
@@ -251,6 +376,7 @@ export default class EntitiesRenderService {
 
   async render(hass = this.hass) {
     this.hass = hass;
+    this._syncConditionalEntities();
     this.entities.forEach((ent) => {
       // Entity keeps the hass object from setup(); Lovelace replaces hass on
       // every state change, so without this the marker reads a stale snapshot
