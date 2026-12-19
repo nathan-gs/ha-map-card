@@ -2,6 +2,7 @@ import L from "leaflet";
 import GeoJsonLayerConfig from "../../configs/GeoJsonLayerConfig.js";
 import Logger from "../../util/Logger.js";
 import { decodePolylineToGeoJson } from "../../util/PolylineDecoder.js";
+import { hasTemplate } from "../../util/TemplateResolver.js";
 
 /**
  * Service to render GeoJSON layers from Home Assistant entity data
@@ -13,18 +14,22 @@ export default class GeoJsonRenderService {
   hass;
   /** @type {[GeoJsonLayerConfig]} */
   configs = [];
-  /** @type {Map<string, {layer: L.GeoJSON, config: GeoJsonLayerConfig, renderedState?: object, fetched?: boolean, abortController?: AbortController}>} */
+  /** @type {import("../HaUrlResolveService.js").default|null} */
+  urlResolver = null;
+  /** @type {Map<string, {layer: L.GeoJSON, config: GeoJsonLayerConfig, renderedState?: object, fetched?: boolean, abortController?: AbortController, reloadProxy?: object}>} */
   layers = new Map();
 
   /**
    * @param {L.Map} map - Leaflet map instance
    * @param {object} hass - Home Assistant object
    * @param {[GeoJsonLayerConfig]} configs - Array of GeoJSON layer configurations
+   * @param {import("../HaUrlResolveService.js").default|null} [urlResolver] - Optional URL template resolver
    */
-  constructor(map, hass, configs) {
+  constructor(map, hass, configs, urlResolver = null) {
     this.map = map;
     this.hass = hass;
     this.configs = configs;
+    this.urlResolver = urlResolver;
   }
 
   /**
@@ -68,6 +73,12 @@ export default class GeoJsonRenderService {
       if (config.url) {
         if (!entry.fetched) {
           entry.fetched = true;
+          if (this.urlResolver && !entry.reloadProxy) {
+            entry.reloadProxy = {
+              setUrl: (resolvedUrl) => this._loadGeoJsonFromUrl(entry, key, resolvedUrl),
+            };
+            this.urlResolver.registerLayer(entry.reloadProxy, config.url);
+          }
           this._loadGeoJsonFromUrl(entry, key);
         }
         return;
@@ -96,14 +107,20 @@ export default class GeoJsonRenderService {
     });
   }
 
-  async _loadGeoJsonFromUrl(entry, key) {
+  async _loadGeoJsonFromUrl(entry, key, resolvedUrlOverride = null) {
     const { layer, config } = entry;
+    const targetUrl = resolvedUrlOverride ?? (this.urlResolver ? this.urlResolver.resolveUrl(config.url) : config.url);
+    // Avoid fetching an unrendered full Jinja2 template before render_template delivers a URL
+    if (!targetUrl || (resolvedUrlOverride == null && this.urlResolver && hasTemplate(targetUrl))) {
+      return;
+    }
+    entry.abortController?.abort();
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     entry.abortController = controller;
     try {
-      const response = await fetch(config.url, controller ? { signal: controller.signal } : undefined);
+      const response = await fetch(targetUrl, controller ? { signal: controller.signal } : undefined);
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status} fetching GeoJSON from ${config.url}`);
+        throw new Error(`HTTP ${response.status} fetching GeoJSON from ${targetUrl}`);
       }
       let data;
       if (config.format === 'polyline' && !config.attribute && typeof response.text === 'function') {
@@ -118,11 +135,11 @@ export default class GeoJsonRenderService {
       if (geoJsonData && this.layers.has(key)) {
         layer.clearLayers();
         layer.addData(geoJsonData);
-        Logger.debug(`[GeoJsonRenderService]: Loaded external GeoJSON layer from ${config.url}`);
+        Logger.debug(`[GeoJsonRenderService]: Loaded external GeoJSON layer from ${targetUrl}`);
       }
     } catch (e) {
       if (e?.name !== "AbortError") {
-        Logger.error(`[GeoJsonRenderService]: Failed to fetch GeoJSON from ${config.url}`, e);
+        Logger.error(`[GeoJsonRenderService]: Failed to fetch GeoJSON from ${targetUrl}`, e);
       }
     }
   }
@@ -281,7 +298,10 @@ export default class GeoJsonRenderService {
    * Clean up layers when component is disconnected
    */
   cleanup() {
-    this.layers.forEach(({ layer, abortController }) => {
+    this.layers.forEach(({ layer, abortController, reloadProxy }) => {
+      if (reloadProxy) {
+        this.urlResolver?.deregisterLayer?.(reloadProxy);
+      }
       abortController?.abort();
       layer.remove();
     });

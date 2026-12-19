@@ -1,6 +1,8 @@
 import {
+  extractStatesEntities,
   hasTemplate,
   isSimpleTemplate,
+  isStatesOnlyTemplate,
   resolveSimpleTemplate,
   subscribeRenderTemplate,
 } from "./TemplateResolver.js";
@@ -46,6 +48,25 @@ describe("TemplateResolver", () => {
       expect(isSimpleTemplate("{{ states('sensor.x') | lower }}")).toBe(false);
       expect(isSimpleTemplate("{{ is_state('sensor.x', 'on') }}")).toBe(false);
       expect(isSimpleTemplate("mdi:car")).toBe(false);
+    });
+  });
+
+  describe("isStatesOnlyTemplate and extractStatesEntities", () => {
+    it("distinguishes states()-only templates from state_attr() and full Jinja2 templates", () => {
+      expect(isStatesOnlyTemplate("https://tile.example/{{ states('sensor.a') }}/{z}/{x}/{y}.png")).toBe(true);
+      expect(isStatesOnlyTemplate("{{ states('sensor.a') }}/{{ states('sensor.b') }}")).toBe(true);
+      expect(isStatesOnlyTemplate("{{ state_attr('sensor.a', 'url') }}")).toBe(false);
+      expect(isStatesOnlyTemplate("{{ states('sensor.a') | lower }}")).toBe(false);
+      expect(isStatesOnlyTemplate("https://tile.example/{z}/{x}/{y}.png")).toBe(false);
+    });
+
+    it("extracts entity IDs referenced by states()", () => {
+      expect(extractStatesEntities("https://a/{{ states('sensor.one') }}/{{ states(\"sensor.two\") }}")).toEqual([
+        "sensor.one",
+        "sensor.two",
+      ]);
+      expect(extractStatesEntities("https://a/static")).toEqual([]);
+      expect(extractStatesEntities(null)).toEqual([]);
     });
   });
 

@@ -164,14 +164,22 @@ entities:
 
 ### URL Entity lookup
 
-You can add dynamic url's, for example to use a sensor value in the url. When the parameter changes, the map will redraw with the new tile layer.
+Dynamic templates are supported across `tile_layer_url`, `tile_layer_attribution`, `tile_layers` (`url`), `wms` (`url`), `vector_style`, `vector_layers` (`style`), `geojson` (`url`), and entity `icon` / `picture`. When the referenced entity or template output changes, the layer or marker updates automatically.
+
+```yaml
+tile_layer_url: https://tile.example.com/{{ states('sensor.test') }}/{z}/{x}/{y}.png
 ```
-tile_layer_url: https://tile.example.com/{{states('sensor.test') }}/{z}/{x}/{y}.png
+
+```yaml
+entities:
+  - entity: person.alice
+    display: icon
+    icon: "{% if is_state(entity, 'home') %}mdi:home-account{% else %}mdi:walk{% endif %}"
 ```
 
 > ##### TIP
 >
-> It only supports `states` without any filters, this is a crude javascript regex based implementation, not the Jinja2 templating engine from Home Assistant.
+> Simple `{{ states('...') }}` and `{{ state_attr('...', '...') }}` expressions are resolved synchronously from `hass.states` with no extra roundtrip. Full Home Assistant Jinja2 templates (filters, `{% if ... %}`, `is_state()`, etc.) are evaluated live via Home Assistant's `render_template` WebSocket API.
 
 
 ### Entity options

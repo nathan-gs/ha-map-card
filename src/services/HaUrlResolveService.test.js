@@ -175,4 +175,75 @@ describe("HaUrlResolveService", () => {
       expect(layer2.setUrl).toHaveBeenCalledWith("http://localhost:8123/v2/b");
     });
   });
+
+  describe("state_attr() and full Jinja2 template support (#134)", () => {
+    it("resolves state_attr() placeholders synchronously in resolveUrl", () => {
+      const hass = {
+        states: {
+          "sensor.radar": {
+            state: "ok",
+            attributes: { tile_version: "20261219" },
+          },
+        },
+      };
+      const service = new HaUrlResolveService(hass, {});
+      expect(
+        service.resolveUrl("https://radar.example/{{ state_attr('sensor.radar', 'tile_version') }}/{z}/{x}/{y}.png")
+      ).toBe("https://radar.example/20261219/{z}/{x}/{y}.png");
+    });
+
+    it("subscribes via render_template for full Jinja2 and state_attr URLs, updates shared layers, and unsubscribes on deregister/disconnect", async () => {
+      let callback;
+      const unsubSpy = jest.fn();
+      const hass = {
+        states: {},
+        connection: {
+          subscribeMessage: jest.fn((cb) => {
+            callback = cb;
+            return Promise.resolve(unsubSpy);
+          }),
+        },
+      };
+      const linkedEntityService = { onStateChange: jest.fn() };
+      const service = new HaUrlResolveService(hass, linkedEntityService);
+      const template = "https://tile.example/{% if is_state('input_boolean.hd', 'on') %}hd{% else %}sd{% endif %}/{z}/{x}/{y}.png";
+      const layer1 = { setUrl: jest.fn() };
+      const layer2 = { setUrl: jest.fn() };
+
+      service.registerLayer(layer1, template);
+      service.registerLayer(layer2, template);
+
+      // Shared subscription (only 1 WS subscription for 2 layers using the same template)
+      expect(hass.connection.subscribeMessage).toHaveBeenCalledTimes(1);
+      expect(linkedEntityService.onStateChange).not.toHaveBeenCalled();
+      await Promise.resolve();
+
+      callback({ result: "https://tile.example/hd/{z}/{x}/{y}.png" });
+      expect(layer1.setUrl).toHaveBeenCalledWith("https://tile.example/hd/{z}/{x}/{y}.png");
+      expect(layer2.setUrl).toHaveBeenCalledWith("https://tile.example/hd/{z}/{x}/{y}.png");
+      // Cached rendered value is returned by resolveUrl (used by BaseLayer/VectorLayer reloads)
+      expect(service.resolveUrl(template)).toBe("https://tile.example/hd/{z}/{x}/{y}.png");
+
+      // Deregistering one layer keeps the subscription active for the second
+      service.deregisterLayer(layer1);
+      expect(unsubSpy).not.toHaveBeenCalled();
+      callback({ result: "https://tile.example/sd/{z}/{x}/{y}.png" });
+      expect(layer1.setUrl).toHaveBeenCalledTimes(1);
+      expect(layer2.setUrl).toHaveBeenLastCalledWith("https://tile.example/sd/{z}/{x}/{y}.png");
+
+      // Deregistering the last layer unsubscribes
+      service.deregisterLayer(layer2);
+      expect(unsubSpy).toHaveBeenCalledTimes(1);
+
+      // disconnect() cleans up active template subscriptions
+      const unsubSpy2 = jest.fn();
+      hass.connection.subscribeMessage.mockImplementationOnce(() => Promise.resolve(unsubSpy2));
+      const layer3 = { setUrl: jest.fn() };
+      service.registerLayer(layer3, "https://radar.example/{{ state_attr('sensor.radar', 'v') }}/{z}/{x}/{y}.png");
+      await Promise.resolve();
+      service.disconnect();
+      expect(unsubSpy2).toHaveBeenCalledTimes(1);
+      expect(service.templateSubscriptions.size).toBe(0);
+    });
+  });
 });

@@ -246,4 +246,88 @@ describe('GeoJsonRenderService', () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it('resolves templated GeoJSON URLs via urlResolver and re-fetches on template updates (#134)', async () => {
+    const layer = { addTo: jest.fn(), clearLayers: jest.fn(), addData: jest.fn(), remove: jest.fn() };
+    jest.spyOn(L, 'geoJSON').mockReturnValue(layer);
+    const geo1 = { type: 'Point', coordinates: [1, 2] };
+    const geo2 = { type: 'Point', coordinates: [3, 4] };
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue(geo1) })
+      .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue(geo2) });
+
+    let registeredProxy = null;
+    const urlResolver = {
+      resolveUrl: jest.fn(() => '/local/route_1.geojson'),
+      registerLayer: jest.fn((proxy) => { registeredProxy = proxy; }),
+      deregisterLayer: jest.fn(),
+    };
+
+    try {
+      const service = new GeoJsonRenderService(
+        {},
+        { states: {} },
+        [new GeoJsonLayerConfig({ url: "/local/{{ states('sensor.route') }}.geojson" })],
+        urlResolver
+      );
+      service.setup();
+      service.render({ states: {} });
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(globalThis.fetch).toHaveBeenCalledWith('/local/route_1.geojson', expect.any(Object));
+      expect(layer.addData).toHaveBeenCalledWith(geo1);
+
+      // Simulate template update
+      registeredProxy.setUrl('/local/route_2.geojson');
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(globalThis.fetch).toHaveBeenCalledWith('/local/route_2.geojson', expect.any(Object));
+      expect(layer.addData).toHaveBeenLastCalledWith(geo2);
+
+      service.cleanup();
+      expect(urlResolver.deregisterLayer).toHaveBeenCalledWith(registeredProxy);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('skips fetching an unrendered full Jinja2 GeoJSON URL until render_template resolves it (#134)', async () => {
+    const layer = { addTo: jest.fn(), clearLayers: jest.fn(), addData: jest.fn(), remove: jest.fn() };
+    jest.spyOn(L, 'geoJSON').mockReturnValue(layer);
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({ type: 'Point', coordinates: [5, 6] }),
+    });
+
+    const templateUrl = "/local/{% if is_state('sensor.x', 'on') %}a{% else %}b{% endif %}.geojson";
+    let registeredProxy = null;
+    const urlResolver = {
+      resolveUrl: jest.fn((u) => u),
+      registerLayer: jest.fn((proxy) => { registeredProxy = proxy; }),
+      deregisterLayer: jest.fn(),
+    };
+
+    try {
+      const service = new GeoJsonRenderService(
+        {},
+        { states: {} },
+        [new GeoJsonLayerConfig({ url: templateUrl })],
+        urlResolver
+      );
+      service.setup();
+      service.render({ states: {} });
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+
+      registeredProxy.setUrl('/local/a.geojson');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      expect(globalThis.fetch).toHaveBeenCalledWith('/local/a.geojson', expect.any(Object));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
