@@ -46,6 +46,7 @@ y: 3.652
 | `y`                      |                                                                                                                              | Latitude                                     |
 | `history_start`          |                                       																						  | Date: `2022-03-01T12:00:00Z` <br/>Time code: `5 hours ago` <br/>Entity: `input_number.example_number`  <br/>See [History options](#history-options) for full details.  |
 | `history_end`            | `now`                                 																						  | Date: `2022-03-01T12:00:00Z` <br/>Time code: `5 hours ago` <br/>Entity: `input_number.example_number`  <br/>See [History options](#history-options) for full details. |
+| `history_color_gradient` |                                                                                                                              | Default time-based color gradient for history paths (inherited by entities unless overridden). See [History color gradient](#history-color-gradient). |
 | `focus_entity`           |                                                                                                                              | Entity to focus on. Map will default to show all markers if this and X/Y are not set.        |
 | `title`                  |                                                                                                                              | If empty, don't show a title                 |
 | `zoom`                   | 12                                                                                                                           | The zoom level. Ignored unless focus_entity or X & Y coords are set.                               |
@@ -193,6 +194,7 @@ Either the name of the `entity` or:
 | `history_start`        |                                       | Will inherit from map config if not set. <br/>Date: `2022-03-01T12:00:00Z` <br/>Time code: `5 hours ago` <br/>Entity: `input_number.example_number`  <br/>See [History options](#history-options) for full details. |
 | `history_end`          | `now`                                 | Will inherit from map config if not set. <br/>Date: `2022-03-01T12:00:00Z` <br/>Time code: `5 hours ago` <br/>Entity: `input_number.example_number`  <br/>See [History options](#history-options) for full details. |
 | `history_line_color`   | Random Color                          | Can defined as `red`, `rgb(255,0,0)`, `rgba(255,0,0,0.1)`, `#ff0000`, `var(--red-color)`      |
+| `history_color_gradient` |                                     | Time-based color gradient along the historical path (overrides `history_line_color`). Accepts a color array (oldest → newest), a `{ "HH:MM": color }` time-of-day map, or `{ mode, colors }` / `{ mode, stops }`. See [History color gradient](#history-color-gradient). |
 | `history_show_lines`   | true                                  | Show the path                                                                                 |
 | `history_show_dots`    | true                                  | Show little dots on the path                                                                  |
 | `fixed_x`              |                                       | Display a fixed marker, this will ignore the latitude/longitude attributes                    |
@@ -318,6 +320,43 @@ history_start:
 
 Each entity can individually override the base config by setting its own `history_start`/`history_end`, using any of the options above.
 Any entity without its own settings will inherit the map level config.
+
+#### History color gradient
+
+Use `history_color_gradient` (on an entity or at the card level) to transition the historical path and dots across colors based on time (can also be combined with `gradual_opacity`):
+
+**Relative across the loaded history range (oldest → newest):**
+```yaml
+entities:
+  - entity: person.alice
+    history_start: 12 hours ago
+    history_color_gradient:
+      - "#3b82f6"
+      - "#eab308"
+      - "#ef4444"
+```
+
+**By time of day (`HH:MM` stops, using Home Assistant's configured time zone):**
+```yaml
+entities:
+  - entity: person.alice
+    history_start: 24 hours ago
+    history_color_gradient:
+      "06:00": "#ffd54f"
+      "12:00": "#ff7043"
+      "20:00": "#000000"
+```
+
+Or specify `mode: time_of_day` with an evenly spaced `colors` list:
+```yaml
+history_color_gradient:
+  mode: time_of_day
+  colors:
+    - "#1e1b4b"
+    - "#facc15"
+    - "#f97316"
+    - "#000000"
+```
 
 ### Circle options
 

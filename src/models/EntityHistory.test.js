@@ -1,6 +1,7 @@
 import EntityHistory from './EntityHistory';
 import L from 'leaflet';
 import TimelineEntry from './TimelineEntry';
+import ColorGradient from '../util/ColorGradient';
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
 
 describe('EntityHistory', () => {
@@ -243,6 +244,72 @@ describe('EntityHistory', () => {
 
       const expected = `Test Entity ${ts.toLocaleString(undefined, { timeZone: 'America/New_York' })}`;
       expect(history.dots[0].getTooltip().getContent()).toBe(expected);
+    });
+
+    it('applies relative time-based color gradient across polyline steps and dots (#166)', () => {
+      const gradient = ColorGradient.fromConfig(['#0000ff', '#ff0000']);
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0, true, true, 'UTC', gradient);
+
+      const base = new Date('2026-06-15T08:00:00Z').getTime();
+      for (let i = 0; i <= 4; i++) {
+        history.react(new TimelineEntry(
+          new Date(base + i * 3600 * 1000),
+          'entity-1',
+          'entity-1',
+          { a: { latitude: 51 + i * 0.01, longitude: i * 0.01 } }
+        ));
+      }
+
+      history.update();
+
+      expect(history.lines).toHaveLength(4);
+      expect(history.dots).toHaveLength(4);
+      // First dot is at t = 0 (#0000ff), third dot at t = 0.5 (#800080)
+      expect(history.dots[0].options.color).toBe('#0000ff');
+      expect(history.dots[2].options.color).toBe('#800080');
+      // First segment midpoint is at t = 0.125, last segment midpoint is at t = 0.875
+      expect(history.lines[0].options.color).toBe('#2000df');
+      expect(history.lines[3].options.color).toBe('#df0020');
+    });
+
+    it('applies time_of_day color gradient using HA timeZone and updates existing layers in place (#166)', () => {
+      const gradient = ColorGradient.fromConfig({
+        '06:00': '#ffff00',
+        '18:00': '#000000',
+      });
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0.5, true, true, 'UTC', gradient);
+
+      history.react(new TimelineEntry(new Date('2026-06-15T06:00:00Z'), 'entity-1', 'entity-1', { a: { latitude: 1, longitude: 1 } }));
+      history.react(new TimelineEntry(new Date('2026-06-15T12:00:00Z'), 'entity-1', 'entity-1', { a: { latitude: 2, longitude: 2 } }));
+      history.update();
+
+      expect(history.dots[0].options.color).toBe('#ffff00');
+      expect(history.lines[0].options.color).toBe('#bfbf00'); // midpoint 09:00
+
+      // Add an evening point and verify relative opacity + color update in place
+      history.react(new TimelineEntry(new Date('2026-06-15T18:00:00Z'), 'entity-1', 'entity-1', { a: { latitude: 3, longitude: 3 } }));
+      const created = history.update();
+
+      // Only 1 new dot + 1 new line created; existing dot & line updated in place
+      expect(created).toHaveLength(2);
+      expect(history.dots[0].options.opacity).toBe(0.5);
+      expect(history.dots[1].options.color).toBe('#808000'); // 12:00
+      expect(history.dots[1].options.opacity).toBe(1);
+      expect(history.lines[1].options.color).toBe('#404000'); // midpoint 15:00
+      expect(history.lines[1].options.opacity).toBe(1);
+    });
+
+    it('caps color gradient polyline count at 20 steps for long trails (#166)', () => {
+      const gradient = ColorGradient.fromConfig(['#0000ff', '#ff0000']);
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0, false, true, 'UTC', gradient);
+      const base = new Date('2026-06-15T00:00:00Z').getTime();
+      for (let i = 0; i < 200; i++) {
+        history.react(new TimelineEntry(new Date(base + i * 60000), 'entity-1', 'entity-1', { a: { latitude: 51 + i / 1000, longitude: i / 1000 } }));
+      }
+
+      const created = history.update();
+      expect(created).toHaveLength(20);
+      expect(history.lines[0].options.color).not.toBe(history.lines[19].options.color);
     });
   });
 });

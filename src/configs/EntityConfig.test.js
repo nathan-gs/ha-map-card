@@ -96,5 +96,25 @@ describe("EntityConfig", () => {
       expect(cfg.historyEndEntity).toBe("input_datetime.end");
       expect(cfg.hasHistory).toBe(true);
     });
+
+    it("parses entity-level history_color_gradient and inherits map-level default (#166)", () => {
+      const inherited = new EntityConfig(
+        { entity: "person.a" },
+        { ...defaults, historyColorGradient: ["#0000ff", "#ff0000"] }
+      );
+      expect(inherited.historyColorGradient).not.toBeNull();
+      expect(inherited.historyColorGradient.mode).toBe("relative");
+      expect(inherited.historyColorGradient.evaluate(0)).toBe("#0000ff");
+
+      const overridden = new EntityConfig(
+        { entity: "person.a", history_color_gradient: { "06:00": "yellow", "18:00": "black" } },
+        { ...defaults, historyColorGradient: ["#0000ff", "#ff0000"] }
+      );
+      expect(overridden.historyColorGradient.mode).toBe("time_of_day");
+      expect(overridden.historyColorGradient.evaluate(0.5)).toBe("#808000");
+
+      const unset = new EntityConfig({ entity: "person.a" }, defaults);
+      expect(unset.historyColorGradient).toBeNull();
+    });
   });
 });

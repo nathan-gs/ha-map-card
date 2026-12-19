@@ -158,6 +158,13 @@ describe('EntityHistoryManager', () => {
       expect(spySubscribe).not.toHaveBeenCalled();
       spySubscribe.mockRestore();
     });
+
+    it('should pass historyColorGradient to EntityHistory (#166)', () => {
+      const gradient = { mode: 'relative', getColorForTimestamp: jest.fn() };
+      entityHistoryManager.entity.config.historyColorGradient = gradient;
+      entityHistoryManager.subscribeHistory(new Date(), new Date());
+      expect(entityHistoryManager.history.colorGradient).toBe(gradient);
+    });
   });
 
   describe('update', () => {
