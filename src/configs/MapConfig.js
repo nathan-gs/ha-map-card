@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import EntityConfig from "./EntityConfig.js";
 import GeoLocationSourceConfig from "./GeoLocationSourceConfig.js";
+import EntityFilterConfig, { hasWildcard } from "./EntityFilterConfig.js";
 import PluginConfig from "./PluginConfig.js";
 import TileLayerConfig from "./TileLayerConfig.js";
 import WmsLayerConfig from "./WmsLayerConfig.js";
@@ -36,6 +37,8 @@ export default class MapConfig {
   entities;
   /** @type {[GeoLocationSourceConfig]} */
   geoLocationSources;
+  /** @type {EntityFilterConfig} */
+  entityFilter;
   /** @type {object} */
   entityDefaults;
   /** @type {[WmsLayerConfig]} */
@@ -141,7 +144,19 @@ export default class MapConfig {
       dateRangeManagerEnabled: (!!this.historyDateSelection)
     };
 
-    this.entities = MapConfig.firstPerEntity(inputConfig["entities"] ? inputConfig.entities : []).map((ent) => {
+    const rawEntities = inputConfig["entities"] ? inputConfig.entities : [];
+    const literalEntities = [];
+    const wildcardEntities = [];
+    rawEntities.forEach((ent) => {
+      const id = (typeof ent === "string" || ent instanceof String) ? String(ent) : ent?.entity;
+      if (hasWildcard(id)) {
+        wildcardEntities.push(ent);
+      } else {
+        literalEntities.push(ent);
+      }
+    });
+
+    this.entities = MapConfig.firstPerEntity(literalEntities).map((ent) => {
       // Pass historyStart/ historyEnd defaults down to entity
       return new EntityConfig(ent, this.entityDefaults);
     });
@@ -150,6 +165,8 @@ export default class MapConfig {
     this.geoLocationSources = (Array.isArray(rawGeoLocationSources) ? rawGeoLocationSources : [rawGeoLocationSources]).map(
       (source) => new GeoLocationSourceConfig(source)
     );
+
+    this.entityFilter = new EntityFilterConfig(inputConfig.filter, wildcardEntities);
 
 
     // Allow as none array
@@ -223,7 +240,7 @@ export default class MapConfig {
     this.mapStyle = (inputConfig.map_style !== undefined && inputConfig.map_style !== null && inputConfig.map_style !== "")
       ? new MapStyleConfig(inputConfig.map_style)
       : null;
-    if(!(Number.isFinite(this.x) && Number.isFinite(this.y)) && this.focusEntity == null && this.entities.length == 0 && this.geoLocationSources.length == 0) {
+    if(!(Number.isFinite(this.x) && Number.isFinite(this.y)) && this.focusEntity == null && this.entities.length == 0 && this.geoLocationSources.length == 0 && !this.entityFilter.hasRules) {
       throw new Error("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
     }
     Logger.debug(`[MapConfig]: created with title: ${this.title}, focusEntity: ${this.focusEntity}, x: ${this.x}, y: ${this.y}, zoom: ${this.zoom}, cardSize: ${this.cardSize}, entities: ${this.entities.map(e => e.id)}, wms: ${this.wms.map(l => l.url)}, tileLayers: ${this.tileLayers.map(l => l.url)}, plugins: ${this.plugins.map(p => p.name)}, historyStart: ${this.historyStart}, historyEnd: ${this.historyEnd}, historyDateSelection: ${this.historyDateSelection}, themeMode: ${this.themeMode}, mapOptions: ${this.mapOptions}, focusFollow: ${this.focusFollow}`);
