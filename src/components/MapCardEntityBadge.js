@@ -92,6 +92,7 @@ export default class MapCardEntityBadge extends LitElement {
 
     return html`
       <div
+        part="badge"
         class=${classMap({
           badge: true,
           "image-only": clsImageOnly,

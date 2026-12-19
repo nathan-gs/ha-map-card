@@ -99,6 +99,7 @@ describe("MapCardEntityBadge", () => {
     });
 
     const rendered = el.render();
+    expect(rendered).toContain('part="badge"');
     expect(rendered).toContain("badge label colored");
     expect(rendered).toContain("OK");
   });

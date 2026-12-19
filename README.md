@@ -677,6 +677,23 @@ You can find more plugins using the [ha-map-card-plugin](https://github.com/topi
 
 The [leaflet-extras](https://github.com/leaflet-extras/leaflet-providers) has a nice list of available [tile layer providers](https://leaflet-extras.github.io/leaflet-providers/preview/).
 
+### Styling with CSS `::part()` & RTL layout
+
+`custom:map-card` exposes standard CSS Shadow Parts so themes or stylesheets can style the card, map, action buttons, and markers without piercing shadow roots:
+
+- Card & controls: `::part(card)`, `::part(map)`, `::part(button)`
+- All markers: `::part(marker)`, `::part(picture)`, `::part(icon)`, `::part(label)`, `::part(badge)`
+- Specific entity (replacing `.` with `-`): `::part(marker-person-alice)`, `::part(picture-person-alice)`, `::part(icon-person-alice)`, `::part(label-person-alice)`, `::part(badge-person-alice)`
+
+```css
+map-card::part(marker-person-alice) {
+  border-width: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+```
+
+Right-to-left (RTL) Home Assistant languages (such as Arabic and Hebrew) are detected automatically: zoom controls and map action buttons move to the top-right edge, the layer control moves to the top-left edge, and entity badges mirror to the top-left corner.
+
 ## Development
 
 `git clone git@github.com:nathan-gs/ha-map-card.git`

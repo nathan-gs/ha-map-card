@@ -8,6 +8,25 @@ import EntityHistoryManager from "./EntityHistoryManager.js";
 import TimelineEntry from "./TimelineEntry.js";
 import { hasTemplate, isSimpleTemplate, resolveSimpleTemplate, subscribeRenderTemplate } from "../util/TemplateResolver.js";
 
+/**
+ * Build an `exportparts` attribute value exposing generic and per-entity CSS
+ * shadow parts (`marker`, `picture`, `icon`, `label`, `badge`, plus
+ * `<part>-<entity-id>` variants such as `marker-person-alice`).
+ * @param {string} entityId
+ * @returns {string}
+ */
+export function exportedMarkerParts(entityId) {
+  const suffix = String(entityId ?? "").replace(/[^a-zA-Z0-9_-]/g, "-");
+  const base = ["marker", "picture", "icon", "label", "badge"];
+  if (!suffix) {
+    return base.join(", ");
+  }
+  return [
+    ...base,
+    ...base.map((part) => `${part}: ${part}-${suffix}`),
+  ].join(", ");
+}
+
 export default class Entity {
   /** @type {EntityConfig} */
   config;
@@ -663,6 +682,7 @@ export default class Entity {
     const callout = placeIcon != null && this.map.getZoom() >= this.config.pillCalloutMinZoom;
 
     const entityMarker = document.createElement("map-card-entity-marker");
+    entityMarker.setAttribute("exportparts", exportedMarkerParts(this.id));
     entityMarker.hass = this.hass;
     entityMarker.entityId = this.id;
     entityMarker.title = this.title;

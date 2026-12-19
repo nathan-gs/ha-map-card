@@ -778,5 +778,51 @@ describe('MapCard', () => {
       card.setConfig({ x: 51.2, y: 3.6, theme_mode: 'light', map_style: 'gray' });
       expect(card._isMapSurfaceDark()).toBe(false);
     });
+
+    it('detects RTL from hass.translationMetadata, mirrors controls/buttons, and exposes card/map/button CSS parts', () => {
+      card.setConfig({ x: 51.2, y: 3.6, cluster_markers: true });
+      card.hass = {
+        language: 'en',
+        translationMetadata: { translations: { en: { isRTL: false }, he: { isRTL: true }, ar: { isRTL: true } } },
+        states: {},
+      };
+      expect(card._isRTL()).toBe(false);
+
+      const toggle = jest.fn();
+      const setPosition = jest.fn();
+      const setRtl = jest.fn();
+      card.map = { zoomControl: { setPosition } };
+      card.setupNeeded = false;
+      card.themeMode = 'light';
+      card.shadowRoot.querySelector.mockReturnValue({ classList: { toggle } });
+      card.baseLayer = { setDarkMode: jest.fn(), cleanup: jest.fn() };
+      card.pluginsRenderService = { render: jest.fn() };
+      card.tileLayersService = { render: jest.fn(), setDarkMode: jest.fn(), setRtl };
+      card.geoJsonRenderService = { render: jest.fn() };
+      card.entitiesRenderService = { render: jest.fn() };
+      card.initialViewRenderService = { render: jest.fn() };
+
+      const ltrMarkup = String(card.render());
+      expect(ltrMarkup).toContain('part="card"');
+      expect(ltrMarkup).toContain('part="map"');
+      expect(ltrMarkup).toContain('part="button"');
+      expect(card._buttonSideStyle()).toBe('left: 3px;');
+
+      // Switch to Hebrew (RTL)
+      card.hass = { ...card.hass, language: 'he' };
+      expect(card._isRTL()).toBe(true);
+      expect(card._buttonSideStyle()).toBe('right: 3px;');
+      card.render();
+      expect(toggle).toHaveBeenCalledWith('rtl', true);
+      expect(setPosition).toHaveBeenLastCalledWith('topright');
+      expect(setRtl).toHaveBeenLastCalledWith(true);
+
+      // Fallback to element dir attribute when translationMetadata is absent
+      card.hass = {};
+      card.dir = 'rtl';
+      expect(card._isRTL()).toBe(true);
+      card.dir = 'ltr';
+      expect(card._isRTL()).toBe(false);
+    });
   });
 });

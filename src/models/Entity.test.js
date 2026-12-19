@@ -1,5 +1,5 @@
 // entity.test.js
-import Entity from './Entity.js';
+import Entity, { exportedMarkerParts } from './Entity.js';
 import L from 'leaflet';
 import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import TimelineEntry from './TimelineEntry.js';
@@ -688,6 +688,23 @@ describe('Entity place pill (display: pill)', () => {
       entity.setDarkMode(false);
       expect(entity.darkMode).toBe(false);
       expect(entity._markerEl.extraCssClasses).toBe('');
+    });
+
+    it('sets generic and per-entity exportparts on the created marker element', () => {
+      expect(exportedMarkerParts('person.alice')).toBe(
+        'marker, picture, icon, label, badge, marker: marker-person-alice, picture: picture-person-alice, icon: icon-person-alice, label: label-person-alice, badge: badge-person-alice'
+      );
+      expect(exportedMarkerParts('')).toBe('marker, picture, icon, label, badge');
+
+      const entity = makeEntity('marker', 'home');
+      const fakeMarkerEl = { setAttribute: jest.fn() };
+      const createElSpy = jest.spyOn(document, 'createElement').mockReturnValueOnce(fakeMarkerEl);
+      try {
+        entity.createMapMarker();
+        expect(fakeMarkerEl.setAttribute).toHaveBeenCalledWith('exportparts', exportedMarkerParts(entity.id));
+      } finally {
+        createElSpy.mockRestore();
+      }
     });
   });
 });

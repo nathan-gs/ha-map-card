@@ -149,4 +149,35 @@ describe("MapCardEntityMarker pill rendering (#229)", () => {
       action: "tap",
     });
   });
+
+  it("exposes CSS ::part() hooks for marker, picture, label, icon, place-icon, and badge", () => {
+    const picMarker = new MapCardEntityMarker();
+    picMarker.picture = "/local/avatar.png";
+    picMarker.label = "Alice";
+    picMarker.title = "Alice";
+    picMarker.size = 48;
+    picMarker.badge = { display: "label", label: "!" };
+    const picHtml = picMarker.render();
+    expect(picHtml).toContain('part="marker"');
+    expect(picHtml).toContain('part="picture"');
+    expect(picHtml).toContain('part="label"');
+    expect(picHtml).toContain('exportparts="badge"');
+
+    const iconMarker = new MapCardEntityMarker();
+    iconMarker.icon = "mdi:car";
+    iconMarker.size = 48;
+    const iconHtml = iconMarker.render();
+    expect(iconHtml).toContain('part="marker"');
+    expect(iconHtml).toContain('part="icon"');
+
+    const pillMarker = new MapCardEntityMarker();
+    pillMarker.placeIcon = "mdi:home";
+    pillMarker.picture = "/local/avatar.png";
+    pillMarker.size = 48;
+    pillMarker.callout = "false";
+    const pillHtml = pillMarker.render();
+    expect(pillHtml).toContain('part="marker"');
+    expect(pillHtml).toContain('part="place-icon"');
+    expect(pillHtml).toContain('part="picture"');
+  });
 });
