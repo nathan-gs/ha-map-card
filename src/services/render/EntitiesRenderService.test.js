@@ -1,4 +1,5 @@
 import FocusFollowConfig from "../../configs/FocusFollowConfig";
+import EntityFilterConfig from "../../configs/EntityFilterConfig";
 import EntitiesRenderService from "./EntitiesRenderService";
 import L, { LatLng, latLng } from "leaflet";
 import Entity from "../../models/Entity";
@@ -1009,6 +1010,93 @@ describe("EntitiesRenderService", () => {
       expect(() => service.runAutoFit(() => { throw new Error("fail"); })).toThrow("fail");
       expect(service._isAutoFitting).toBe(false);
       expect(map.off).toHaveBeenCalledWith("moveend", expect.any(Function));
+    });
+  });
+
+  describe("wildcard and filter include/exclude (#183)", () => {
+    it("discovers matching entities on setup, excludes filtered ones, and dynamically syncs on render", async () => {
+      const cleanedIds = [];
+      const mockMap = { addLayer: jest.fn(), off: jest.fn() };
+      const initialHass = {
+        states: {
+          "person.alice": { state: "home", attributes: { latitude: 51.0, longitude: 3.0 } },
+          "person.bob": { state: "away", attributes: { latitude: 51.1, longitude: 3.1 } },
+          "person.no_track": { state: "home", attributes: { latitude: 51.2, longitude: 3.2 } },
+          "sensor.hft_1_ha_2_status": { state: "ACTIVE", attributes: { latitude: 52.5, longitude: 13.4 } },
+        },
+      };
+      const explicitAlice = new EntityConfig({ entity: "person.alice", color: "purple" }, { historyStart: null, historyEnd: "now" });
+      const filter = new EntityFilterConfig(
+        {
+          include: [
+            { entity: "person.*", color: "blue" },
+            { entity: "sensor.hft_*_ha_*_status", display: "icon", icon: "mdi:elevator", color: "green" },
+          ],
+          exclude: ["person.no_track"],
+        }
+      );
+
+      const service = new EntitiesRenderService(
+        mockMap,
+        initialHass,
+        new FocusFollowConfig("none"),
+        [explicitAlice],
+        {},
+        {},
+        {},
+        false,
+        false,
+        null,
+        filter,
+        { historyStart: null, historyEnd: "now" }
+      );
+      service._createEntity = jest.fn((cfg) => ({
+        id: cfg.id,
+        config: cfg,
+        hass: service.hass,
+        latLng: new LatLng(51.0, 3.0),
+        update: jest.fn(),
+        cleanup: jest.fn(() => cleanedIds.push(cfg.id)),
+      }));
+
+      service.setup();
+      // Explicit person.alice keeps purple; person.bob gets blue; sensor gets green; person.no_track is excluded
+      expect(service.entities.map((e) => e.id)).toEqual([
+        "person.alice",
+        "person.bob",
+        "sensor.hft_1_ha_2_status",
+      ]);
+      expect(service.entities[0].config.color).toBe("purple");
+      expect(service.entities[1].config.color).toBe("blue");
+      expect(service.entities[2].config.color).toBe("green");
+      expect(service.entities[2].config.icon).toBe("mdi:elevator");
+
+      const bobRef = service.entities[1];
+
+      // New matching entity appears, old sensor disappears
+      const nextHass = {
+        states: {
+          "person.alice": initialHass.states["person.alice"],
+          "person.bob": initialHass.states["person.bob"],
+          "person.charlie": { state: "home", attributes: { latitude: 51.3, longitude: 3.3 } },
+          "person.no_track": initialHass.states["person.no_track"],
+        },
+      };
+      await service.render(nextHass);
+      expect(service.entities.map((e) => e.id)).toEqual(["person.alice", "person.bob", "person.charlie"]);
+      // Unchanged person.bob was NOT recreated
+      expect(service.entities[1]).toBe(bobRef);
+      expect(cleanedIds).toEqual(["sensor.hft_1_ha_2_status"]);
+
+      // Removing explicit person.alice via reconfigure allows filter rule to pick up person.alice
+      service.reconfigure([], nextHass, new Set(["person.alice"]));
+      expect(service.entities.map((e) => e.id)).toEqual(["person.bob", "person.charlie", "person.alice"]);
+      expect(service.entities.find((e) => e.id === "person.alice").config.color).toBe("blue");
+
+      service.cleanup();
+      expect(service._filteredEntities.size).toBe(0);
+      expect(cleanedIds).toContain("person.bob");
+      expect(cleanedIds).toContain("person.charlie");
     });
   });
 });

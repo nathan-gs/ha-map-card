@@ -50,7 +50,8 @@ y: 3.652
 | `title`                  |                                                                                                                              | If empty, don't show a title                 |
 | `zoom`                   | 12                                                                                                                           | The zoom level. Ignored unless focus_entity or X & Y coords are set.                               |
 | `card_size`              | 5                                                                                                                            | The Home Assistant card size, or `auto` for a responsive `1:1` square card |
-| `entities`               | []                                                                                                                           | Array of entities, will be listed as markers |
+| `entities`               | []                                                                                                                           | Array of entities (or wildcard patterns like `person.*`), will be listed as markers. See [Wildcards & entity filtering](#wildcards--entity-filtering). |
+| `filter`                 |                                                                                                                              | Optional `{ include: [...], exclude: [...] }` entity filter supporting glob wildcards (`*`, `?`) and `/regex/` patterns with per-rule entity options. See [Wildcards & entity filtering](#wildcards--entity-filtering). |
 | `wms`                    | []                                                                                                                           | WMS Layers, an array of `WMS` see below      |
 | `geojson`                | []                                                                                                                           | Card-level GeoJSON layers (from an HA `entity` or external/local `url`). See [Card-level GeoJSON layers](#card-level-geojson-layers). |
 | `tile_layers`            | []                                                                                                                           | Tile Layers, an array of `Tile Layers` see below      |
@@ -92,6 +93,37 @@ entities:
 
 
 If `x` & `y` or `focus_entity` is not set it will take the lat/long from the __first entity__.
+
+### Wildcards & entity filtering
+
+You can match entities dynamically using glob wildcards (`*`, `?`) or `/regex/` patterns either directly in `entities:` or via `filter.include` and `filter.exclude`. Matched entities are added and removed automatically as Home Assistant's state changes, without rebuilding the map. Any [Entity options](#entity-options) set on a wildcard or `filter.include` object are applied to every entity matched by that rule, and explicit (non-wildcard) entries in `entities:` always take precedence over wildcard matches.
+
+```yaml
+type: custom:map-card
+filter:
+  include:
+    - person.*
+    - entity: sensor.hft_*_ha_*_status
+      display: icon
+      icon: mdi:elevator
+      color: green
+  exclude:
+    - person.no_track
+```
+
+Wildcards can also be placed directly inside `entities:` and combined with `filter.exclude`:
+
+```yaml
+type: custom:map-card
+entities:
+  - entity: person.alice
+    color: purple
+  - entity: person.*
+    display: pill
+filter:
+  exclude:
+    - person.no_track
+```
 
 ### Vector / MVT styles
 
