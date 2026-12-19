@@ -114,11 +114,14 @@ export default class MapConfig {
         this.historyEnd = inputConfig.history_end ?? "now";
     }
 
+    this.historyColorGradient = inputConfig.history_color_gradient ?? null;
+
     this.entities = MapConfig.firstPerEntity(inputConfig["entities"] ? inputConfig.entities : []).map((ent) => {
       // Pass historyStart/ historyEnd defaults down to entity
       return new EntityConfig(ent, {
           historyStart: this.historyStart,
           historyEnd: this.historyEnd,
+          historyColorGradient: this.historyColorGradient,
           // Is the date range manager enabled
           dateRangeManagerEnabled: (!!this.historyDateSelection)
       });

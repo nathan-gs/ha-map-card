@@ -1,5 +1,6 @@
 import HaMapUtilities from "../util/HaMapUtilities.js"
 import Logger from "../util/Logger.js";
+import ColorGradient from "../util/ColorGradient.js";
 import BadgeConfig from "./BadgeConfig.js";
 import CircleConfig from "./CircleConfig.js";
 import GeoJsonConfig from "./GeoJsonConfig.js";
@@ -33,6 +34,8 @@ export default class EntityConfig {
 
   /** @type {string} */
   historyLineColor;
+  /** @type {ColorGradient|null} */
+  historyColorGradient;
   /** @type {boolean} */
   historyShowDots;
   /** @type {boolean} */
@@ -124,6 +127,7 @@ export default class EntityConfig {
     }
 
     this.historyLineColor = config.history_line_color ?? this.color;
+    this.historyColorGradient = ColorGradient.fromConfig(config.history_color_gradient ?? defaults?.historyColorGradient);
     this.historyShowDots = config.history_show_dots ?? true;
     this.historyShowLines = config.history_show_lines ?? true;
     this.fixedX = config.fixed_x;
