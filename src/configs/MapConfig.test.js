@@ -343,4 +343,35 @@ describe("MapConfig vector_style (#203)", () => {
     expect(singleCfg.vectorLayers).toHaveLength(1);
     expect(singleCfg.vectorLayers[0].style.light).toBe("https://styles.example.com/transit.json");
   });
+
+  it("parses scale_ruler boolean and object options", () => {
+    expect(new MapConfig({ x: 0.1, y: 0.1 }).scaleRuler).toBeNull();
+    expect(new MapConfig({ x: 0.1, y: 0.1, scale_ruler: false }).scaleRuler).toBeNull();
+    expect(new MapConfig({ x: 0.1, y: 0.1, scale_ruler: true }).scaleRuler).toEqual({
+      metric: null,
+      imperial: null,
+      maxWidth: 100,
+      position: "bottomleft",
+    });
+    expect(new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      scale_ruler: { metric: true, imperial: true, max_width: 160, position: "bottomright" },
+    }).scaleRuler).toEqual({
+      metric: true,
+      imperial: true,
+      maxWidth: 160,
+      position: "bottomright",
+    });
+    expect(new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      scale_ruler: { position: "invalid", max_width: -5 },
+    }).scaleRuler).toEqual({
+      metric: null,
+      imperial: null,
+      maxWidth: 100,
+      position: "bottomleft",
+    });
+  });
 });

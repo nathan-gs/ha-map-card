@@ -56,6 +56,8 @@ export default class MapCard extends LitElement {
   geoJsonRenderService;
   /** @type {{ setDarkMode: (darkMode: boolean) => void, cleanup: () => void, ready: Promise<void> }|undefined} */
   baseLayer;
+  /** @type {L.Control.Scale|undefined} */
+  scaleControl;
   hasError = false;
   hadError = false;
 
@@ -373,7 +375,38 @@ export default class MapCard extends LitElement {
       darkMode: isDark,
       customAttribution,
     });
+    if (this._config.scaleRuler) {
+      this.scaleControl = this._createScaleControl(map);
+    }
     return map;
+  }
+
+  _createScaleControl(map) {
+    const cfg = this._config.scaleRuler;
+    const unitLength = this.hass?.config?.unit_system?.length;
+    let metric = cfg.metric;
+    let imperial = cfg.imperial;
+    if (metric === null && imperial === null) {
+      if (unitLength === "km") {
+        metric = true;
+        imperial = false;
+      } else if (unitLength === "mi") {
+        metric = false;
+        imperial = true;
+      } else {
+        metric = true;
+        imperial = true;
+      }
+    } else {
+      metric = metric ?? false;
+      imperial = imperial ?? false;
+    }
+    return L.control.scale({
+      metric,
+      imperial,
+      maxWidth: cfg.maxWidth,
+      position: cfg.position,
+    }).addTo(map);
   }
 
 
@@ -497,6 +530,8 @@ export default class MapCard extends LitElement {
     this.initialViewRenderService?.cleanup?.();
     this.baseLayer?.cleanup();
     this.baseLayer = undefined;
+    this.scaleControl?.remove?.();
+    this.scaleControl = undefined;
     this._lastDarkMode = undefined;
     this.map.remove();
     this.map = undefined;
@@ -642,6 +677,27 @@ export default class MapCard extends LitElement {
       .dark .leaflet-control-layers {
         background-color: #1c1c1c;
         color: #ffffff;
+      }
+      .leaflet-control-scale {
+        cursor: unset !important;
+      }
+      .leaflet-control-scale-line {
+        font-size: 12px;
+        color: var(--primary-text-color, #212121);
+        background: rgba(255, 255, 255, 0.8);
+        border-color: var(--primary-text-color, #212121);
+        text-shadow: none;
+        direction: ltr;
+      }
+      #map.dark .leaflet-control-scale-line {
+        color: #ffffff;
+        background: rgba(28, 28, 28, 0.8);
+        border-color: #ffffff;
+      }
+      #map.light .leaflet-control-scale-line {
+        color: #212121;
+        background: rgba(255, 255, 255, 0.8);
+        border-color: #212121;
       }
       /* Only raster tiles are inverted for dark mode; vector styles ship their
          own dark cartography. */
