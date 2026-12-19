@@ -21,7 +21,8 @@ export default class MapCard extends LitElement {
   static get properties() {
     return {
       hass: {},
-      config: {}
+      config: {},
+      layout: { type: String }
     };
   }
 
@@ -181,7 +182,7 @@ export default class MapCard extends LitElement {
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
             <ha-card header="${this._config.title}">
-              <div id="mapContainer" style="${this._config.isAutoSize ? 'aspect-ratio: 1 / 1;' : `min-height: ${this._config.mapHeight}px`}" @touchstart=${this._stopTouchStart}>
+              <div id="mapContainer" style="${this._getMapContainerStyle()}" @touchstart=${this._stopTouchStart}>
                 <div id="map">
                   <ha-icon-button
                     label='Reset focus'
@@ -499,10 +500,40 @@ export default class MapCard extends LitElement {
     return typeof entity === "string" ? entity : entity.entity;
   }
 
+  _getMapContainerStyle() {
+    if (this.layout === 'grid' || this.layout === 'panel') {
+      return 'height: 100%;';
+    }
+    if (this._config.aspectRatioCss) {
+      return `aspect-ratio: ${this._config.aspectRatioCss};`;
+    }
+    if (this._config.isAutoSize) {
+      return 'aspect-ratio: 1 / 1;';
+    }
+    return `min-height: ${this._config.mapHeight}px`;
+  }
+
   // The height of your card. Home Assistant uses this to automatically
   // distribute all cards over the available columns.
   getCardSize() {
+    if (this._config.aspectRatio && !this._config.hasExplicitCardSize) {
+      const { w, h } = this._config.aspectRatio;
+      return 1 + Math.floor((100 * h / w) / 25) || 3;
+    }
     return this._config.isAutoSize ? 5 : this._config.cardSize;
+  }
+
+  // Grid sizing defaults for Home Assistant's Sections view layout.
+  getGridOptions() {
+    const rows = this._config?.hasExplicitCardSize && typeof this._config.cardSize === 'number'
+      ? Math.max(2, this._config.cardSize)
+      : 4;
+    return {
+      columns: 'full',
+      rows,
+      min_columns: 6,
+      min_rows: 2,
+    };
   }
 
   connectedCallback() {
