@@ -51,4 +51,27 @@ describe("GeoJsonLayerConfig", () => {
     expect(cfg.width).toBe(0);
     expect(cfg.getStyle().weight).toBe(0);
   });
+
+  it("supports format and precision / polyline_precision options (#108)", () => {
+    const defaultCfg = new GeoJsonLayerConfig({ entity: "sensor.strava" });
+    expect(defaultCfg.format).toBe("auto");
+    expect(defaultCfg.precision).toBe(5);
+
+    const polyCfg = new GeoJsonLayerConfig({
+      entity: "sensor.strava",
+      attribute: "summary_polyline",
+      format: "polyline",
+      precision: 6,
+    });
+    expect(polyCfg.format).toBe("polyline");
+    expect(polyCfg.precision).toBe(6);
+
+    const aliasCfg = new GeoJsonLayerConfig({
+      entity: "sensor.strava",
+      polyline_precision: 6,
+      format: "invalid",
+    });
+    expect(aliasCfg.format).toBe("auto");
+    expect(aliasCfg.precision).toBe(6);
+  });
 });

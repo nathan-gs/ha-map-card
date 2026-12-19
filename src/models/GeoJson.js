@@ -1,6 +1,7 @@
 import L from "leaflet";
 import Logger from "../util/Logger.js";
 import GeoJsonConfig from "../configs/GeoJsonConfig.js";
+import { decodePolylineToGeoJson } from "../util/PolylineDecoder.js";
 /** @typedef {import('./Entity').default} Entity */
 
 export default class GeoJson {
@@ -36,7 +37,8 @@ export default class GeoJson {
     // history loads the GeoJSON attribute disappears and the layer is
     // cleared (#204).
     const liveAttrs = this.entity.hass?.states?.[this.entity.id]?.attributes;
-    const attributeValue = (liveAttrs ?? this.entity.attributes ?? {})[this.config.attribute];
+    const attrs = liveAttrs ?? this.entity.attributes ?? {};
+    const attributeValue = this._getAttributeValue(attrs, this.config.attribute);
     // Home Assistant replaces state objects on change, so the same value
     // means the same data; skip the costly rebuild on unrelated updates.
     if (attributeValue === this._renderedValue) {
@@ -60,6 +62,29 @@ export default class GeoJson {
   }
 
   /**
+   * Look up an attribute directly or via dot/bracket path (e.g. `map.summary_polyline`).
+   * @private
+   * @param {object} attrs
+   * @param {string} path
+   * @returns {*}
+   */
+  _getAttributeValue(attrs, path) {
+    if (!attrs || !path) return undefined;
+    if (Object.prototype.hasOwnProperty.call(attrs, path)) {
+      return attrs[path];
+    }
+    const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+    let current = attrs;
+    for (const part of parts) {
+      if (current === undefined || current === null) {
+        return undefined;
+      }
+      current = current[part];
+    }
+    return current;
+  }
+
+  /**
    * @private
    * @param {*} attributeValue
    * @returns {object|null}
@@ -70,13 +95,39 @@ export default class GeoJson {
       return null;
     }
 
-    // If it's a string, try to parse it as JSON
+    const format = this.config.format ?? 'auto';
+    const precision = this.config.precision ?? 5;
+
+    if (format === 'polyline') {
+      const decoded = decodePolylineToGeoJson(attributeValue, precision, { minPoints: 1 });
+      if (!decoded) {
+        Logger.error(`[GeoJson]: Failed to decode polyline from attribute '${this.config.attribute}' for ${this.entity.id}`);
+        return null;
+      }
+      return decoded;
+    }
+
+    // If it's a string, try to parse it as JSON first, then fall back to encoded polyline in auto mode
     if (typeof attributeValue === 'string') {
       try {
         return JSON.parse(attributeValue);
       } catch (e) {
+        if (format === 'auto') {
+          const decoded = decodePolylineToGeoJson(attributeValue, precision, { minPoints: 2 });
+          if (decoded) {
+            return decoded;
+          }
+        }
         Logger.error(`[GeoJson]: Failed to parse GeoJSON string from attribute '${this.config.attribute}' for ${this.entity.id}`, e);
         return null;
+      }
+    }
+
+    // Support an array of encoded polyline strings in auto mode
+    if (format === 'auto' && Array.isArray(attributeValue) && attributeValue.length > 0 && attributeValue.every((item) => typeof item === 'string')) {
+      const decoded = decodePolylineToGeoJson(attributeValue, precision, { minPoints: 2 });
+      if (decoded) {
+        return decoded;
       }
     }
 

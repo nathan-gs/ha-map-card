@@ -18,6 +18,10 @@ export default class GeoJsonLayerConfig {
   fillOpacity;
   /** @type {number} Line opacity (0-1) */
   opacity;
+  /** @type {string} Data format: 'auto', 'geojson', or 'polyline' */
+  format;
+  /** @type {number} Decimal precision for encoded polylines (5 for Google/Strava, 6 for polyline6) */
+  precision;
 
   /**
    * @param {object} config - Configuration object
@@ -35,6 +39,8 @@ export default class GeoJsonLayerConfig {
     this.fillColor = config.fill_color || config.color || '#3388ff';
     this.fillOpacity = config.fill_opacity ?? 0.2;
     this.opacity = config.opacity ?? 1.0;
+    this.format = ['auto', 'geojson', 'polyline'].includes(config.format) ? config.format : 'auto';
+    this.precision = config.precision ?? config.polyline_precision ?? 5;
   }
 
   /**
