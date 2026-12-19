@@ -47,8 +47,18 @@ export default class EntitiesRenderService {
 
   /** @type {{entity?: string, x?: number, y?: number}|null} */
   focusCenter = null;
+  /** @type {Array} */
+  geoLocationSources = [];
+  /** @type {object} */
+  entityDefaults = {};
+  /** @type {Array<Entity>|null} */
+  _staticEntities = null;
+  /** @type {Map<string, {entity: Entity, ruleIndex: number}>} */
+  _dynamicGeoEntities = new Map();
+  /** @type {object|null} */
+  _lastGeoStates = null;
 
-  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null) {
+  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, geoLocationSources = [], entityDefaults = {}) {
     this.map = map;
     this.hass = hass;
     this.focusFollowConfig = focusFollowConfig;
@@ -59,6 +69,8 @@ export default class EntitiesRenderService {
     this.isDarkMode = isDarkMode;
     this.clusterMarkers = clusterMarkers;
     this.focusCenter = focusCenter;
+    this.geoLocationSources = geoLocationSources ?? [];
+    this.entityDefaults = entityDefaults ?? {};
   }
 
   setup() {
@@ -73,9 +85,11 @@ export default class EntitiesRenderService {
       Logger.debug("[EntitiesRenderService] Marker cluster group created and added to map");
     }
 
-    this.entities = this.entityConfigs
+    this._staticEntities = this.entityConfigs
       .map((configEntity) => this._createEntity(configEntity))
       .filter((entity) => entity);
+    this.entities = [...this._staticEntities];
+    this._syncGeoLocationEntities(true);
 
     if (!this.focusFollowConfig.isNone && this.focusFollowConfig.hasPause) {
       this._setupFollowPauseListeners();
@@ -120,18 +134,19 @@ export default class EntitiesRenderService {
   reconfigure(entityConfigs, hass, changedEntityIds = new Set()) {
     this.hass = hass;
 
+    const currentStatic = this._staticEntities ?? this.entities;
     const existingEntities = new Map(
-      this.entities.map((entity) => [entity.id, entity])
+      currentStatic.map((entity) => [entity.id, entity])
     );
 
-    const nextEntities = [];
+    const nextStatic = [];
 
     entityConfigs.forEach((configEntity) => {
       const existingEntity = existingEntities.get(configEntity.id);
 
       if (existingEntity && !changedEntityIds.has(configEntity.id)) {
         existingEntity.hass = hass;
-        nextEntities.push(existingEntity);
+        nextStatic.push(existingEntity);
         existingEntities.delete(configEntity.id);
         return;
       }
@@ -144,7 +159,7 @@ export default class EntitiesRenderService {
       const newEntity = this._createEntity(configEntity);
 
       if (newEntity) {
-        nextEntities.push(newEntity);
+        nextStatic.push(newEntity);
       }
     });
 
@@ -153,8 +168,84 @@ export default class EntitiesRenderService {
     });
 
     this.entityConfigs = entityConfigs;
-    this.entities = nextEntities;
+    this._staticEntities = nextStatic;
+    this.entities = [
+      ...this._staticEntities,
+      ...Array.from(this._dynamicGeoEntities.values(), (entry) => entry.entity),
+    ];
+    this._syncGeoLocationEntities(true);
     this._lastFollowViewKey = null;
+  }
+
+  /**
+   * Synchronize dynamically discovered `geo_location.*` entities matching
+   * configured `geo_location_sources` in place without rebuilding the map (#70).
+   * @private
+   * @param {boolean} [force]
+   * @returns {boolean} True if any dynamic geo_location entities were added or removed
+   */
+  _syncGeoLocationEntities(force = false) {
+    if (!this.geoLocationSources?.length) {
+      return false;
+    }
+
+    const states = this.hass?.states ?? null;
+    if (!force && states === this._lastGeoStates) {
+      return false;
+    }
+    this._lastGeoStates = states;
+
+    const staticIds = new Set(this.entityConfigs.map((cfg) => cfg.id));
+    const desired = new Map();
+
+    if (states) {
+      const entityIds = Object.keys(states).sort();
+      for (const entityId of entityIds) {
+        if (!entityId.startsWith("geo_location.") || staticIds.has(entityId)) {
+          continue;
+        }
+        const stateObj = states[entityId];
+        for (let i = 0; i < this.geoLocationSources.length; i++) {
+          if (this.geoLocationSources[i].matches(entityId, stateObj)) {
+            desired.set(entityId, i);
+            break;
+          }
+        }
+      }
+    }
+
+    let changed = false;
+
+    for (const [entityId, entry] of this._dynamicGeoEntities.entries()) {
+      if (!desired.has(entityId) || desired.get(entityId) !== entry.ruleIndex) {
+        entry.entity.cleanup?.(this.markerClusterGroup);
+        this._dynamicGeoEntities.delete(entityId);
+        changed = true;
+      }
+    }
+
+    for (const [entityId, ruleIndex] of desired.entries()) {
+      if (!this._dynamicGeoEntities.has(entityId)) {
+        const configEntity = this.geoLocationSources[ruleIndex].toEntityConfig(entityId, this.entityDefaults);
+        const entity = this._createEntity(configEntity);
+        if (entity) {
+          this._dynamicGeoEntities.set(entityId, { entity, ruleIndex });
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      const staticList = this._staticEntities ?? this.entities.filter((e) => staticIds.has(e.id));
+      this._staticEntities = staticList;
+      this.entities = [
+        ...staticList,
+        ...Array.from(this._dynamicGeoEntities.values(), (entry) => entry.entity),
+      ];
+      this._lastFollowViewKey = null;
+    }
+
+    return changed;
   }
 
   _setupFollowPauseListeners() {
@@ -247,10 +338,13 @@ export default class EntitiesRenderService {
     this.entities.forEach((entity) => {
       entity.cleanup?.(this.markerClusterGroup);
     });
+    this._dynamicGeoEntities.clear();
+    this._lastGeoStates = null;
   }
 
   async render(hass = this.hass) {
     this.hass = hass;
+    this._syncGeoLocationEntities();
     this.entities.forEach((ent) => {
       // Entity keeps the hass object from setup(); Lovelace replaces hass on
       // every state change, so without this the marker reads a stale snapshot

@@ -53,6 +53,7 @@ y: 3.652
 | `card_size`              | 5                                                                                                                            | The Home Assistant card size, or `auto` for a responsive `1:1` square card. In Sections views, the card exposes `getGridOptions()` (full-width, 4 rows default, min 6×2) and fills its grid cell height automatically. |
 | `aspect_ratio`           |                                                                                                                              | Responsive aspect ratio for non-grid views (e.g. `16:9`, `4:3`, `50%`, or `1.5`). Ignored in Sections (`grid`) and `panel` layouts where Home Assistant controls card height. |
 | `entities`               | []                                                                                                                           | Array of entities, will be listed as markers |
+| `geo_location_sources`   | []                                                                                                                           | Array of Home Assistant `geo_location` sources to display dynamically (e.g. `blitzortung` or `all`), matching the built-in map card. Entries can also be objects `{ source: ..., ...entityOptions }` to style matched markers. See [Geo location sources](#geo-location-sources). |
 | `wms`                    | []                                                                                                                           | WMS Layers, an array of `WMS` see below      |
 | `geojson`                | []                                                                                                                           | Card-level GeoJSON layers (from an HA `entity` or external/local `url`). See [Card-level GeoJSON layers](#card-level-geojson-layers). |
 | `tile_layers`            | []                                                                                                                           | Tile Layers, an array of `Tile Layers` see below      |
@@ -96,6 +97,36 @@ entities:
 
 
 If `x` & `y` or `focus_entity` is not set it will take the lat/long from the __first entity__.
+
+### Geo location sources
+
+Use `geo_location_sources` to automatically display dynamic `geo_location.*` entities (such as Blitzortung lightning strikes, earthquake feeds, or wildfire feeds) as they appear and expire in Home Assistant, without rebuilding the map:
+
+```yaml
+type: custom:map-card
+focus_entity: zone.home
+zoom: 8
+entities:
+  - zone.home
+geo_location_sources:
+  - blitzortung
+```
+
+Use `all` to include every `geo_location.*` source, or pass an object to apply any [Entity options](#entity-options) to all markers from that source:
+
+```yaml
+type: custom:map-card
+focus_entity: zone.home
+zoom: 8
+entities:
+  - zone.home
+geo_location_sources:
+  - source: blitzortung
+    display: icon
+    size: 20
+    color: yellow
+    focus_on_fit: false
+```
 
 ### Vector / MVT styles
 
