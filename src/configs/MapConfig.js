@@ -5,6 +5,7 @@ import TileLayerConfig from "./TileLayerConfig.js";
 import WmsLayerConfig from "./WmsLayerConfig.js";
 import GeoJsonLayerConfig from "./GeoJsonLayerConfig.js";
 import VectorStyleConfig from "./VectorStyleConfig.js";
+import MapStyleConfig from "./MapStyleConfig.js";
 import VectorLayerConfig from "./VectorLayerConfig.js";
 import { MAP_MAX_ZOOM } from "../leaflet/BaseLayer.js";
 import Logger from "../util/Logger.js";
@@ -44,6 +45,8 @@ export default class MapConfig {
   tileLayer;
   /** @type {VectorStyleConfig|null} */
   vectorStyle;
+  /** @type {MapStyleConfig|null} */
+  mapStyle;
   /** @type {number} */
   effectiveMaxZoom;
   /** @type {boolean} */
@@ -205,6 +208,9 @@ export default class MapConfig {
     } else {
       this.vectorStyle = new VectorStyleConfig("ha");
     }
+    this.mapStyle = (inputConfig.map_style !== undefined && inputConfig.map_style !== null && inputConfig.map_style !== "")
+      ? new MapStyleConfig(inputConfig.map_style)
+      : null;
     if(!(Number.isFinite(this.x) && Number.isFinite(this.y)) && this.focusEntity == null && this.entities.length == 0) {
       throw new Error("We need a map latitude & longitude; set at least [x, y], a focus_entity or have at least 1 entities defined.");
     }

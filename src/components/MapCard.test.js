@@ -769,5 +769,14 @@ describe('MapCard', () => {
       card.layout = 'panel';
       expect(card._getMapContainerStyle()).toBe('height: 100%;');
     });
+
+    it('reports dark map surface for dark-only map_style presets like neon even in light theme', () => {
+      card.setConfig({ x: 51.2, y: 3.6, theme_mode: 'light', map_style: 'neon' });
+      expect(card._isDarkMode()).toBe(false);
+      expect(card._isMapSurfaceDark()).toBe(true);
+
+      card.setConfig({ x: 51.2, y: 3.6, theme_mode: 'light', map_style: 'gray' });
+      expect(card._isMapSurfaceDark()).toBe(false);
+    });
   });
 });

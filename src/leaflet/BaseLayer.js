@@ -3,6 +3,7 @@ import TileLayer from "./TileLayer.js";
 import Logger from "../util/Logger.js";
 import { ensureMapTilesToken, refreshMapTilesToken, withMapTilesToken } from "../services/HaMapTilesTokenService.js";
 import { ensureRTLTextPlugin } from "./rtlTextPlugin.js";
+import { applyMapStyle } from "./MapStyleTransform.js";
 
 // On the map, not the layer: only Leaflet tile layers report their own limits,
 // and marker clustering throws without a maximum. The floor is 1 because at
@@ -235,6 +236,7 @@ export function whenMapReady(map) {
  * @param {object} params
  * @param {object} params.map Leaflet map instance
  * @param {import("../configs/VectorStyleConfig.js").default|null} params.vectorStyle
+ * @param {import("../configs/MapStyleConfig.js").default|null} [params.mapStyle]
  * @param {import("../configs/TileLayerConfig.js").default|null} params.tileLayer
  * @param {object} [params.urlResolver]
  * @param {object} [params.hass]
@@ -246,6 +248,7 @@ export function whenMapReady(map) {
 export function createBaseLayer({
   map,
   vectorStyle,
+  mapStyle = null,
   tileLayer,
   urlResolver,
   hass = null,
@@ -265,7 +268,15 @@ export function createBaseLayer({
   let intersectionObserver = null;
   let templatesRegistered = false;
 
-  // Tracked apart because a failed request must roll back to what is displayed,
+  const resolveBaseDark = (dm) => (mapStyle ? mapStyle.useDarkBase(dm) : Boolean(dm));
+  const loadStyled = async (dm, options = {}) => {
+    const baseDark = resolveBaseDark(dm);
+    const baseStyle = await loadStyle(vectorStyle.getStyle(baseDark), urlResolver, options);
+    return applyMapStyle(baseStyle, mapStyle, baseDark);
+  };
+  const supportsDarkSwitch = () => Boolean(
+    vectorStyle?.hasDarkVariant && (!mapStyle || mapStyle.hasDarkVariant)
+  );
   // not to the opposite of what it asked for - with several in flight those are
   // different, and guessing wrong makes the next toggle a permanent no-op.
   let appliedDarkMode = Boolean(darkMode);
@@ -430,7 +441,7 @@ export function createBaseLayer({
       registerStyleTemplates(urlResolver, vectorStyle, () => applyStyle(requestedDarkMode, true));
     }
 
-    if (requestedDarkMode !== appliedDarkMode && vectorStyle.hasDarkVariant) {
+    if (requestedDarkMode !== appliedDarkMode && supportsDarkSwitch()) {
       applyStyle(requestedDarkMode, true);
     }
     return true;
@@ -445,13 +456,13 @@ export function createBaseLayer({
       requestedDarkMode = nextDarkMode;
       return;
     }
-    if (!forceReload && (!vectorStyle.hasDarkVariant || nextDarkMode === requestedDarkMode)) {
+    if (!forceReload && (!supportsDarkSwitch() || nextDarkMode === requestedDarkMode)) {
       return;
     }
     requestedDarkMode = nextDarkMode;
     const request = ++latestRequest;
 
-    loadStyle(vectorStyle.getStyle(requestedDarkMode), urlResolver, { bypassCache: forceReload })
+    loadStyled(requestedDarkMode, { bypassCache: forceReload })
       .then((style) => {
         if (!destroyed && vector && request === latestRequest) {
           appliedDarkMode = requestedDarkMode;
@@ -476,7 +487,7 @@ export function createBaseLayer({
     let style;
     try {
       [style] = await Promise.all([
-        loadStyle(vectorStyle.getStyle(fetchedDarkMode), urlResolver),
+        loadStyled(fetchedDarkMode),
         whenMapReady(map),
         ensureMapTilesToken(hass),
       ]);

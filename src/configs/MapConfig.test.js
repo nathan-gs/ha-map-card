@@ -395,4 +395,20 @@ describe("MapConfig vector_style (#203)", () => {
     expect(sized.hasExplicitCardSize).toBe(true);
     expect(sized.aspectRatioCss).toBeNull();
   });
+
+  it("parses map_style preset strings and custom objects", () => {
+    expect(new MapConfig({ x: 0.1, y: 0.1 }).mapStyle).toBeNull();
+    const neonCfg = new MapConfig({ x: 0.1, y: 0.1, map_style: "neon" });
+    expect(neonCfg.mapStyle.base).toBe("neon");
+    expect(neonCfg.mapStyle.isDarkStyle(false)).toBe(true);
+
+    const customCfg = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      map_style: { base: "gray", colors: { water: "#0055aa" }, layers: { building: false } },
+    });
+    expect(customCfg.mapStyle.base).toBe("gray");
+    expect(customCfg.mapStyle.colors.water).toBe("#0055aa");
+    expect(customCfg.mapStyle.layers.building).toBe(false);
+  });
 });
