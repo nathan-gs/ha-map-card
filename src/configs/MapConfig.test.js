@@ -430,4 +430,33 @@ describe("MapConfig vector_style (#203)", () => {
     expect(singleCfg.geoLocationSources).toHaveLength(1);
     expect(singleCfg.geoLocationSources[0].isAll).toBe(true);
   });
+
+  it("parses wildcard entities and filter.include / filter.exclude without requiring x/y (#183)", () => {
+    const filterOnly = new MapConfig({
+      filter: {
+        include: ["person.*"],
+        exclude: ["person.no_track"],
+      },
+    });
+    expect(filterOnly.entities).toEqual([]);
+    expect(filterOnly.entityFilter.hasRules).toBe(true);
+    expect(filterOnly.entityFilter.matchRuleIndex("person.alice")).toBe(0);
+    expect(filterOnly.entityFilter.matchRuleIndex("person.no_track")).toBe(-1);
+
+    const mixed = new MapConfig({
+      entities: [
+        "zone.home",
+        { entity: "sensor.hft_*_status", display: "icon", color: "green" },
+        "person.alice",
+      ],
+      filter: {
+        include: ["person.*"],
+        exclude: ["person.no_track"],
+      },
+    });
+    expect(mixed.entities.map((e) => e.id)).toEqual(["zone.home", "person.alice"]);
+    expect(mixed.entityFilter.include).toHaveLength(2);
+    expect(mixed.entityFilter.include[0].pattern).toBe("sensor.hft_*_status");
+    expect(mixed.entityFilter.include[1].pattern).toBe("person.*");
+  });
 });

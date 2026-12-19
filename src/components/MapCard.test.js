@@ -843,5 +843,41 @@ describe('MapCard', () => {
       card.setConfig({ geo_location_sources: ['all'], entities: ['zone.home'] });
       expect(card.setupNeeded).toBe(true);
     });
+
+    it('accepts filter and wildcard entities and triggers rebuild when filter or wildcards change (#183)', () => {
+      card.setConfig({
+        entities: ['zone.home', 'person.*'],
+        filter: { exclude: ['person.no_track'] },
+      });
+      expect(card._config.entities.map((e) => e.id)).toEqual(['zone.home']);
+      expect(card._config.entityFilter.hasRules).toBe(true);
+
+      card.setupNeeded = false;
+      card.map = {};
+      card.entitiesRenderService = { reconfigure: jest.fn() };
+
+      // Changing only literal entities reconciles in place
+      card.setConfig({
+        entities: ['zone.home', 'zone.work', 'person.*'],
+        filter: { exclude: ['person.no_track'] },
+      });
+      expect(card.setupNeeded).toBe(false);
+      expect(card.entitiesRenderService.reconfigure).toHaveBeenCalledTimes(1);
+
+      // Changing wildcard entity entry triggers rebuild
+      card.setConfig({
+        entities: ['zone.home', 'zone.work', { entity: 'person.*', color: 'blue' }],
+        filter: { exclude: ['person.no_track'] },
+      });
+      expect(card.setupNeeded).toBe(true);
+
+      card.setupNeeded = false;
+      // Changing filter triggers rebuild
+      card.setConfig({
+        entities: ['zone.home', 'zone.work', { entity: 'person.*', color: 'blue' }],
+        filter: { exclude: ['person.other'] },
+      });
+      expect(card.setupNeeded).toBe(true);
+    });
   });
 });

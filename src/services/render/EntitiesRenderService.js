@@ -49,6 +49,8 @@ export default class EntitiesRenderService {
   focusCenter = null;
   /** @type {Array} */
   geoLocationSources = [];
+  /** @type {object|null} */
+  entityFilter = null;
   /** @type {object} */
   entityDefaults = {};
   /** @type {Array<Entity>|null} */
@@ -57,8 +59,12 @@ export default class EntitiesRenderService {
   _dynamicGeoEntities = new Map();
   /** @type {object|null} */
   _lastGeoStates = null;
+  /** @type {Map<string, {entity: Entity, ruleIndex: number}>} */
+  _filteredEntities = new Map();
+  /** @type {object|null} */
+  _lastFilterStates = null;
 
-  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, geoLocationSources = [], entityDefaults = {}) {
+  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, geoLocationSources = [], entityDefaults = {}, entityFilter = null) {
     this.map = map;
     this.hass = hass;
     this.focusFollowConfig = focusFollowConfig;
@@ -71,6 +77,7 @@ export default class EntitiesRenderService {
     this.focusCenter = focusCenter;
     this.geoLocationSources = geoLocationSources ?? [];
     this.entityDefaults = entityDefaults ?? {};
+    this.entityFilter = entityFilter ?? null;
   }
 
   setup() {
@@ -88,8 +95,9 @@ export default class EntitiesRenderService {
     this._staticEntities = this.entityConfigs
       .map((configEntity) => this._createEntity(configEntity))
       .filter((entity) => entity);
-    this.entities = [...this._staticEntities];
+    this._rebuildEntitiesList();
     this._syncGeoLocationEntities(true);
+    this._syncFilteredEntities(true);
 
     if (!this.focusFollowConfig.isNone && this.focusFollowConfig.hasPause) {
       this._setupFollowPauseListeners();
@@ -169,12 +177,21 @@ export default class EntitiesRenderService {
 
     this.entityConfigs = entityConfigs;
     this._staticEntities = nextStatic;
-    this.entities = [
-      ...this._staticEntities,
-      ...Array.from(this._dynamicGeoEntities.values(), (entry) => entry.entity),
-    ];
+    this._rebuildEntitiesList();
     this._syncGeoLocationEntities(true);
+    this._syncFilteredEntities(true);
     this._lastFollowViewKey = null;
+  }
+
+  _rebuildEntitiesList() {
+    const staticIds = new Set((this.entityConfigs ?? []).map((cfg) => cfg.id));
+    const staticList = this._staticEntities ?? this.entities.filter((e) => staticIds.has(e.id));
+    this._staticEntities = staticList;
+    this.entities = [
+      ...staticList,
+      ...Array.from(this._dynamicGeoEntities.values(), (entry) => entry.entity),
+      ...Array.from(this._filteredEntities.values(), (entry) => entry.entity),
+    ];
   }
 
   /**
@@ -195,7 +212,7 @@ export default class EntitiesRenderService {
     }
     this._lastGeoStates = states;
 
-    const staticIds = new Set(this.entityConfigs.map((cfg) => cfg.id));
+    const staticIds = new Set((this.entityConfigs ?? []).map((cfg) => cfg.id));
     const desired = new Map();
 
     if (states) {
@@ -236,12 +253,70 @@ export default class EntitiesRenderService {
     }
 
     if (changed) {
-      const staticList = this._staticEntities ?? this.entities.filter((e) => staticIds.has(e.id));
-      this._staticEntities = staticList;
-      this.entities = [
-        ...staticList,
-        ...Array.from(this._dynamicGeoEntities.values(), (entry) => entry.entity),
-      ];
+      this._rebuildEntitiesList();
+      this._lastFollowViewKey = null;
+    }
+
+    return changed;
+  }
+
+  /**
+   * Synchronize dynamically matched wildcard / filter entities against live
+   * `hass.states` in place without rebuilding the Leaflet map (#183).
+   * @private
+   * @param {boolean} [force]
+   * @returns {boolean} True if matched entities changed
+   */
+  _syncFilteredEntities(force = false) {
+    if (!this.entityFilter?.hasRules) {
+      return false;
+    }
+
+    const states = this.hass?.states ?? null;
+    if (!force && states === this._lastFilterStates) {
+      return false;
+    }
+    this._lastFilterStates = states;
+
+    const staticIds = new Set((this.entityConfigs ?? []).map((cfg) => cfg.id));
+    const desired = new Map();
+
+    if (states) {
+      const entityIds = Object.keys(states).sort();
+      for (const entityId of entityIds) {
+        if (staticIds.has(entityId) || this._dynamicGeoEntities.has(entityId)) {
+          continue;
+        }
+        const ruleIndex = this.entityFilter.matchRuleIndex(entityId);
+        if (ruleIndex >= 0) {
+          desired.set(entityId, ruleIndex);
+        }
+      }
+    }
+
+    let changed = false;
+
+    for (const [entityId, entry] of this._filteredEntities.entries()) {
+      if (!desired.has(entityId) || desired.get(entityId) !== entry.ruleIndex) {
+        entry.entity.cleanup?.(this.markerClusterGroup);
+        this._filteredEntities.delete(entityId);
+        changed = true;
+      }
+    }
+
+    for (const [entityId, ruleIndex] of desired.entries()) {
+      if (!this._filteredEntities.has(entityId)) {
+        const configEntity = this.entityFilter.toEntityConfig(ruleIndex, entityId, this.entityDefaults);
+        const entity = this._createEntity(configEntity);
+        if (entity) {
+          this._filteredEntities.set(entityId, { entity, ruleIndex });
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      this._rebuildEntitiesList();
       this._lastFollowViewKey = null;
     }
 
@@ -340,11 +415,14 @@ export default class EntitiesRenderService {
     });
     this._dynamicGeoEntities.clear();
     this._lastGeoStates = null;
+    this._filteredEntities.clear();
+    this._lastFilterStates = null;
   }
 
   async render(hass = this.hass) {
     this.hass = hass;
-    this._syncGeoLocationEntities();
+    const geoChanged = this._syncGeoLocationEntities();
+    this._syncFilteredEntities(geoChanged);
     this.entities.forEach((ent) => {
       // Entity keeps the hass object from setup(); Lovelace replaces hass on
       // every state change, so without this the marker reads a stale snapshot
