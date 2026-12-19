@@ -58,6 +58,7 @@ y: 3.652
 | `tile_layers`            | []                                                                                                                           | Tile Layers, an array of `Tile Layers` see below      |
 | `vector_layers`          | []                                                                                                                           | Vector (MapLibre GL / MVT) overlay layers, an array of `Vector Layers`. Can be combined with `tile_layers`, `wms`, and `layer_control`. See [Vector / MVT styles](#vector--mvt-styles). |
 | `vector_style`           | `ha` (when `tile_layer_url` is unset)                                                                                        | Vector/MVT MapLibre style: `ha` (Home Assistant's native `/static/map/{light,dark}.json`), a style JSON URL, `{ light, dark }` URLs, or `false` to use raster `tile_layer_url` instead. Automatically falls back to `tile_layer_url` on devices without WebGL2 or if the style cannot be loaded. See [Vector / MVT styles](#vector--mvt-styles). |
+| `map_style`              | `default`                                                                                                                    | Built-in vector cartography preset (`default`, `colorful`, `natural`, `muted`, `gray`, `toner`, `neon`) or custom style adjustments (`{ base, colors, colors_dark, recolor, layers, text }`), matching Home Assistant's built-in map card. See [Vector `map_style` presets & recoloring](#vector-map_style-presets--recoloring). |
 | `tile_layer_url`         | https://tile.openstreetmap.org/{z}/{x}/{y}.png or `https://tile.example.com/{{states('sensor.test') }}/{z}/{x}/{y}.png`      | Override the base map with a raster tile source (disables default `vector_style`, or acts as raster fallback when `vector_style` is also set). Supports entity lookups. See [URL Entity lookup](#url-entity-lookup). |
 | `tile_layer_attribution` | &amp;copy; &lt;a href&#x3D;&quot;http:&#x2F;&#x2F;www.openstreetmap.org&#x2F;copyright&quot;&gt;OpenStreetMap&lt;&#x2F;a&gt; | Set the correct map attribution (also supports `{{ states('...') }}` entity lookups) |
 | `tile_layer_options` | {}                                                                                                                               | The `options` for the default [TileLayer](https://leafletjs.com/reference.html#tilelayer) |
@@ -116,6 +117,42 @@ Or use a single style URL (supports `{{ states('...') }}` entity lookups), or di
 ```yaml
 type: custom:map-card
 vector_style: false
+entities:
+  - zone.home
+```
+
+#### Vector `map_style` presets & recoloring
+
+Customize the vector map appearance using `map_style` (matching Home Assistant's official map card syntax, and also composable on top of custom `vector_style` URLs):
+
+- **Presets**: `default`, `colorful`, `natural`, `muted`, `gray`, `toner`, `neon` (`neon` is dark-only regardless of `theme_mode`).
+- **Custom object**: `{ base, colors, colors_dark, recolor, layers, text }` supporting both `snake_case` and `camelCase` keys.
+
+```yaml
+type: custom:map-card
+map_style: neon
+entities:
+  - zone.home
+```
+
+```yaml
+type: custom:map-card
+map_style:
+  base: muted
+  colors:
+    water: "#3b82f6"
+    road_motorway: "#f97316"
+  colors_dark:
+    water: "#1e3a8a"
+  recolor:
+    saturate: -0.3
+    contrast: 1.1
+  layers:
+    building: false
+    poi: 16
+  text:
+    transform: uppercase
+    halo_width: 2
 entities:
   - zone.home
 ```

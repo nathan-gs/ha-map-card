@@ -167,7 +167,8 @@ export default class MapCard extends LitElement {
 
     }
 
-    const iconColor = this._isDarkMode() ? "color:#ffffff;" : "color:#000000;";
+    const isMapDark = this._isMapSurfaceDark();
+    const iconColor = isMapDark ? "color:#ffffff;" : "color:#000000;";
     const hasClusterButton = Boolean(this._config.clusterMarkers);
     const hasFocusHistoryToggle = Boolean(this._config.focusHistoryToggle);
     const hasFollowToggle = Boolean(this._config.focusFollow && !this._config.focusFollow.isNone);
@@ -229,7 +230,7 @@ export default class MapCard extends LitElement {
                     const isOn = Boolean(this.map?.hasLayer(button.layer));
                     // With an icon per state the icon shows the state; with one icon, colour does.
                     const highlight = isOn && !button.iconOff;
-                    const color = highlight ? "var(--primary-color);" : (this._isDarkMode() ? "#ffffff;" : "#000000;");
+                    const color = highlight ? "var(--primary-color);" : (isMapDark ? "#ffffff;" : "#000000;");
                     const top = this._buttonTop(layerButtonBaseIndex + idx);
                     return html`
                     <ha-icon-button
@@ -370,6 +371,7 @@ export default class MapCard extends LitElement {
     this.baseLayer = createBaseLayer({
       map,
       vectorStyle: this._config.vectorStyle ?? null,
+      mapStyle: this._config.mapStyle ?? null,
       tileLayer: this._config.tileLayer ?? null,
       urlResolver: this.urlResolver,
       hass: this.hass,
@@ -583,6 +585,14 @@ export default class MapCard extends LitElement {
       mode === "dark" ||
       (mode === "auto" && Boolean(this.hass?.themes?.darkMode))
     );
+  }
+
+  _isMapSurfaceDark() {
+    const dark = this._isDarkMode();
+    if (this._config?.vectorStyle && this._config?.mapStyle) {
+      return this._config.mapStyle.isDarkStyle(dark);
+    }
+    return dark;
   }
 
   static getStubConfig(hass) {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import VectorStyleConfig from "../configs/VectorStyleConfig.js";
+import MapStyleConfig from "../configs/MapStyleConfig.js";
 import TileLayerConfig from "../configs/TileLayerConfig.js";
 import {
   CONTEXT_RESTORE_GRACE,
@@ -964,6 +965,45 @@ describe("BaseLayer", () => {
       } finally {
         globalThis.IntersectionObserver = origIO;
       }
+    });
+
+    it("applies mapStyle presets (fetching dark base for dark-only neon and transforming layers)", async () => {
+      mockWebGL2(true);
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          version: 8,
+          sources: {},
+          layers: [
+            { id: "background", type: "background", paint: { "background-color": "#191b2c" } },
+            { id: "water", type: "fill", paint: { "fill-color": "#27357a" } },
+          ],
+        }),
+      });
+      const map = createMockMap();
+      const glLayer = createMockGlLayer();
+      const createVectorLayerFn = jest.fn(() => glLayer);
+
+      const handle = createBaseLayer({
+        map,
+        vectorStyle: new VectorStyleConfig("ha"),
+        mapStyle: new MapStyleConfig("neon"),
+        tileLayer: defaultTileLayer,
+        urlResolver: createMockUrlResolver(),
+        darkMode: false,
+        createVectorLayerFn,
+      });
+      await handle.ready;
+
+      // Dark-only neon fetches /static/map/dark.json even when darkMode is false
+      expect(globalThis.fetch).toHaveBeenCalledWith("/static/map/dark.json");
+      const passedStyle = createVectorLayerFn.mock.calls[0][0].style;
+      expect(passedStyle.layers[0].paint["background-color"]).not.toBe("#191b2c");
+
+      // Switching theme mode on dark-only neon does not trigger redundant setStyle
+      handle.setDarkMode(true);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(glLayer._glMap.setStyle).not.toHaveBeenCalled();
     });
   });
 });
