@@ -3,6 +3,7 @@ import GeoJsonLayerConfig from "../../configs/GeoJsonLayerConfig.js";
 import Logger from "../../util/Logger.js";
 import { decodePolylineToGeoJson } from "../../util/PolylineDecoder.js";
 import { hasTemplate } from "../../util/TemplateResolver.js";
+import { styleOptions } from "../../util/SimpleStyle.js";
 
 /**
  * Service to render GeoJSON layers from Home Assistant entity data
@@ -40,16 +41,7 @@ export default class GeoJsonRenderService {
 
     this.configs.forEach((config, idx) => {
       try {
-        // Create an empty GeoJSON layer with styling
-        const layer = L.geoJSON(null, {
-          style: () => config.getStyle(),
-          pointToLayer: (feature, latlng) => {
-            return L.circleMarker(latlng, {
-              radius: 6,
-              ...config.getStyle()
-            });
-          }
-        });
+        const layer = L.geoJSON(null, styleOptions(config.getStyle()));
 
         layer.addTo(this.map);
         const key = `${config.entity || config.url}:${config.attribute || ''}:${idx}`;

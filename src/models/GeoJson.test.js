@@ -150,6 +150,20 @@ describe('GeoJson', () => {
         fillOpacity: 0.5
       });
     });
+
+    it('should style features by their simplestyle properties over configured options', () => {
+      mockEntity.attributes = { zone_data: { type: 'FeatureCollection', features: [] } };
+      const geoJson = new GeoJson(new GeoJsonConfig({ attribute: 'zone_data', weight: 5 }, '#ff0000'), mockEntity);
+
+      geoJson.setup();
+      const style = L.geoJSON.mock.calls[0][1].style({
+        type: 'Feature',
+        properties: { stroke: '#006400', 'stroke-width': 2 },
+        geometry: { type: 'Polygon' }
+      });
+
+      expect(style).toEqual({ color: '#006400', fillColor: '#006400', weight: 2, opacity: 1, fillOpacity: 0.2 });
+    });
   });
 
   describe('update', () => {
@@ -359,6 +373,14 @@ describe('GeoJson', () => {
       expect(tooltip).toContain('name: Test Zone');
       expect(tooltip).toContain('type: residential');
       expect(tooltip).toContain('population: 1000');
+    });
+
+    it('should leave out style properties', () => {
+      const geoJson = new GeoJson(new GeoJsonConfig('zone_data', '#ff0000'), mockEntity);
+
+      const tooltip = geoJson._createTooltipContent({ name: 'Lawn', stroke: '#006400', 'marker-rotation': 90 });
+
+      expect(tooltip).toBe('name: Lawn');
     });
 
     it('should filter out null and undefined values', () => {

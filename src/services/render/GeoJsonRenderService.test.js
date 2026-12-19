@@ -21,6 +21,17 @@ describe('GeoJsonRenderService', () => {
     expect(layer.addData).toHaveBeenCalledTimes(2);
   });
 
+  it('fills with a feature\'s own line color unless it sets a fill', () => {
+    const geoJSON = jest.spyOn(L, 'geoJSON').mockImplementation(() => ({ addTo: jest.fn() }));
+    const service = new GeoJsonRenderService({}, { states: {} }, [new GeoJsonLayerConfig({ entity: 'sensor.a', fill_color: '#00ff00' })]);
+    service.setup();
+    const style = geoJSON.mock.lastCall[1].style;
+
+    expect(style({ type: 'Feature', properties: { stroke: '#006400' }, geometry: { type: 'Polygon' } }).fillColor).toBe('#006400');
+    expect(style({ type: 'Feature', properties: {}, geometry: { type: 'Polygon' } }).fillColor).toBe('#00ff00');
+    geoJSON.mockRestore();
+  });
+
   it('fetches and renders an external GeoJSON url once (#117)', async () => {
     const layer = { addTo: jest.fn(), clearLayers: jest.fn(), addData: jest.fn(), remove: jest.fn() };
     jest.spyOn(L, 'geoJSON').mockReturnValue(layer);

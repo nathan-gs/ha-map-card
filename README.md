@@ -594,7 +594,7 @@ The GeoJSON data in the entity attribute can be either:
 
 **Interactive Features:**
 - GeoJSON zones are **clickable** - clicking on any GeoJSON feature will show the entity's more-info dialog (or trigger the configured `tap_action`)
-- If the GeoJSON Feature or FeatureCollection includes properties, they will be displayed in tooltips when hovering over the features
+- If the GeoJSON Feature or FeatureCollection includes properties, they will be displayed in tooltips when hovering over the features, except [style properties](#feature-styles)
 
 #### Card-level GeoJSON layers
 
@@ -636,6 +636,22 @@ geojson:
     color: '#FC4C02'
     width: 4
 ```
+
+#### Feature styles
+
+Features are styled by their [simplestyle-spec 1.1](https://github.com/mapbox/simplestyle-spec/tree/master/1.1.0) properties, except `marker-symbol`, plus `marker-icon` and `marker-rotation`. This applies to entity `geojson` and card-level GeoJSON layers. A feature's simplestyle properties win over the [GeoJSON options](#geojson-options), which stay as defaults.
+
+| name              | Default            | note                                             |
+|-------------------|--------------------|--------------------------------------------------|
+| `stroke`          | `color`            | Line color of lines and polygons                 |
+| `stroke-width`    | `weight` / `width` | Line width in pixels                             |
+| `stroke-opacity`  | `opacity`          | Line opacity (`0`–`1`)                           |
+| `fill`            | `stroke`           | Fill color for polygons                          |
+| `fill-opacity`    | `fill_opacity`     | Fill opacity (`0`–`1`)                           |
+| `marker-color`    | `color`            | Point color                                      |
+| `marker-size`     | `medium`           | Point size: `small`, `medium` or `large`         |
+| `marker-icon`     |                    | Draw the point as an icon, e.g. `mdi:home`       |
+| `marker-rotation` | 0                  | Rotate the icon, in degrees clockwise from north |
 
 ### WMS and tile_layers options
 
