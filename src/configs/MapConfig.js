@@ -24,8 +24,12 @@ export default class MapConfig {
   zoom;
   /** @type {boolean} */
   hasExplicitZoom;
-  /** @type {number} */
+  /** @type {number|string} */
   cardSize;
+  /** @type {boolean} */
+  hasExplicitCardSize;
+  /** @type {{ w: number, h: number }|null} */
+  aspectRatio;
   /** @type {[EntityConfig]} */
   entities;
   /** @type {[WmsLayerConfig]} */
@@ -80,7 +84,9 @@ export default class MapConfig {
     this.y = inputConfig.y;
     this.hasExplicitZoom = inputConfig.zoom != null;
     this.zoom = this._setConfigWithDefault(inputConfig.zoom, 12);
+    this.hasExplicitCardSize = inputConfig.card_size != null;
     this.cardSize = this._setConfigWithDefault(inputConfig.card_size, 5);
+    this.aspectRatio = MapConfig.parseAspectRatio(inputConfig.aspect_ratio);
     this.mapOptions = this._normalizeMapOptions(this._setConfigWithDefault(inputConfig.map_options, {}));
 
     // Get theme mode.
@@ -257,6 +263,48 @@ export default class MapConfig {
   /** @returns {boolean} if card_size is set to 'auto' (square aspect ratio) */
   get isAutoSize() {
     return this.cardSize === 'auto';
+  }
+
+  /** @returns {string|null} CSS aspect-ratio value (e.g. "16 / 9") when configured */
+  get aspectRatioCss() {
+    if (!this.aspectRatio) {
+      return null;
+    }
+    return `${this.aspectRatio.w} / ${this.aspectRatio.h}`;
+  }
+
+  /**
+   * Parse an aspect_ratio config string/number (e.g. "16:9", "16/9", "4x3", "50%", 1.5).
+   * Matches Home Assistant's parseAspectRatio semantics ("50%" -> height is 50% of width).
+   * @param {string|number|null|undefined} input
+   * @returns {{ w: number, h: number }|null}
+   */
+  static parseAspectRatio(input) {
+    if (input === null || input === undefined || input === "") {
+      return null;
+    }
+    if (typeof input === "number") {
+      return Number.isFinite(input) && input > 0 ? { w: input, h: 1 } : null;
+    }
+    if (typeof input !== "string") {
+      return null;
+    }
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return null;
+    }
+    if (trimmed.endsWith("%")) {
+      const pct = Number(trimmed.slice(0, -1).trim());
+      return Number.isFinite(pct) && pct > 0 ? { w: 100, h: pct } : null;
+    }
+    const match = trimmed.match(/^([0-9.]+)\s*[:/xX]\s*([0-9.]+)$/);
+    if (match) {
+      const w = Number(match[1]);
+      const h = Number(match[2]);
+      return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? { w, h } : null;
+    }
+    const numeric = Number(trimmed);
+    return Number.isFinite(numeric) && numeric > 0 ? { w: numeric, h: 1 } : null;
   }
 
   /** @returns {number} the map height */

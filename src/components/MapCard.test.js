@@ -730,5 +730,44 @@ describe('MapCard', () => {
         scaleSpy.mockRestore();
       }
     });
+
+    it('implements getGridOptions() for Sections view and respects aspect_ratio / layout styles', () => {
+      card.setConfig({ x: 51.2, y: 3.6 });
+      expect(card.getGridOptions()).toEqual({
+        columns: 'full',
+        rows: 4,
+        min_columns: 6,
+        min_rows: 2,
+      });
+
+      card.setConfig({ x: 51.2, y: 3.6, card_size: 6 });
+      expect(card.getGridOptions().rows).toBe(6);
+
+      card.setConfig({ x: 51.2, y: 3.6, card_size: 1 });
+      expect(card.getGridOptions().rows).toBe(2);
+
+      card.setConfig({ x: 51.2, y: 3.6, card_size: 'auto' });
+      expect(card.getGridOptions().rows).toBe(4);
+      expect(card._getMapContainerStyle()).toBe('aspect-ratio: 1 / 1;');
+
+      // aspect_ratio drives container style & getCardSize()
+      card.setConfig({ x: 51.2, y: 3.6, aspect_ratio: '16:9' });
+      expect(card._getMapContainerStyle()).toBe('aspect-ratio: 16 / 9;');
+      expect(card.getCardSize()).toBe(3);
+
+      card.setConfig({ x: 51.2, y: 3.6, aspect_ratio: '100%' });
+      expect(card._getMapContainerStyle()).toBe('aspect-ratio: 100 / 100;');
+      expect(card.getCardSize()).toBe(5);
+
+      // Explicit card_size still overrides getCardSize() when combined with aspect_ratio
+      card.setConfig({ x: 51.2, y: 3.6, aspect_ratio: '16:9', card_size: 8 });
+      expect(card.getCardSize()).toBe(8);
+
+      // In Sections ("grid") and Panel ("panel") layouts, container fills 100% height
+      card.layout = 'grid';
+      expect(card._getMapContainerStyle()).toBe('height: 100%;');
+      card.layout = 'panel';
+      expect(card._getMapContainerStyle()).toBe('height: 100%;');
+    });
   });
 });

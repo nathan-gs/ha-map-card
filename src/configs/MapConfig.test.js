@@ -374,4 +374,25 @@ describe("MapConfig vector_style (#203)", () => {
       position: "bottomleft",
     });
   });
+
+  it("parses aspect_ratio strings, percentages, numbers, and rejects invalid values", () => {
+    expect(MapConfig.parseAspectRatio("16:9")).toEqual({ w: 16, h: 9 });
+    expect(MapConfig.parseAspectRatio("4/3")).toEqual({ w: 4, h: 3 });
+    expect(MapConfig.parseAspectRatio("3x2")).toEqual({ w: 3, h: 2 });
+    expect(MapConfig.parseAspectRatio("50%")).toEqual({ w: 100, h: 50 });
+    expect(MapConfig.parseAspectRatio(1.5)).toEqual({ w: 1.5, h: 1 });
+    expect(MapConfig.parseAspectRatio("2")).toEqual({ w: 2, h: 1 });
+    expect(MapConfig.parseAspectRatio("")).toBeNull();
+    expect(MapConfig.parseAspectRatio("0:9")).toBeNull();
+    expect(MapConfig.parseAspectRatio("-50%")).toBeNull();
+    expect(MapConfig.parseAspectRatio("bad")).toBeNull();
+
+    const cfg = new MapConfig({ x: 0.1, y: 0.1, aspect_ratio: "16:9" });
+    expect(cfg.aspectRatioCss).toBe("16 / 9");
+    expect(cfg.hasExplicitCardSize).toBe(false);
+
+    const sized = new MapConfig({ x: 0.1, y: 0.1, card_size: 7 });
+    expect(sized.hasExplicitCardSize).toBe(true);
+    expect(sized.aspectRatioCss).toBeNull();
+  });
 });
