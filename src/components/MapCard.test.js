@@ -664,5 +664,71 @@ describe('MapCard', () => {
       expect(card.entitiesRenderService.toggleFollowPause).toHaveBeenCalledTimes(1);
       expect(card.requestUpdate).toHaveBeenCalledTimes(2);
     });
+
+    it('creates scale_ruler respecting HA unit_system and cleans it up on _teardown', () => {
+      const mockScaleControl = { addTo: jest.fn(), remove: jest.fn() };
+      mockScaleControl.addTo.mockReturnValue(mockScaleControl);
+      const scaleSpy = jest.spyOn(L.control, 'scale').mockReturnValue(mockScaleControl);
+      const fakeMap = { remove: jest.fn() };
+
+      try {
+        // Metric HA instance
+        card.setConfig({ x: 51.2, y: 3.6, scale_ruler: true });
+        card.hass = { config: { unit_system: { length: 'km' } } };
+        card._createScaleControl(fakeMap);
+        expect(scaleSpy).toHaveBeenLastCalledWith({
+          metric: true,
+          imperial: false,
+          maxWidth: 100,
+          position: 'bottomleft',
+        });
+
+        // Imperial HA instance
+        card.hass = { config: { unit_system: { length: 'mi' } } };
+        card._createScaleControl(fakeMap);
+        expect(scaleSpy).toHaveBeenLastCalledWith({
+          metric: false,
+          imperial: true,
+          maxWidth: 100,
+          position: 'bottomleft',
+        });
+
+        // Unknown unit system shows both
+        card.hass = {};
+        card._createScaleControl(fakeMap);
+        expect(scaleSpy).toHaveBeenLastCalledWith({
+          metric: true,
+          imperial: true,
+          maxWidth: 100,
+          position: 'bottomleft',
+        });
+
+        // Explicit object options override unit_system
+        card.setConfig({
+          x: 51.2,
+          y: 3.6,
+          scale_ruler: { metric: true, imperial: true, max_width: 150, position: 'bottomright' },
+        });
+        card.hass = { config: { unit_system: { length: 'km' } } };
+        card.scaleControl = card._createScaleControl(fakeMap);
+        expect(scaleSpy).toHaveBeenLastCalledWith({
+          metric: true,
+          imperial: true,
+          maxWidth: 150,
+          position: 'bottomright',
+        });
+
+        // Teardown removes the scale control
+        card.map = fakeMap;
+        card._teardown();
+        expect(mockScaleControl.remove).toHaveBeenCalledTimes(1);
+        expect(card.scaleControl).toBeUndefined();
+
+        // Dark-mode CSS rules exist
+        expect(MapCard.styles.toString()).toContain('.leaflet-control-scale-line');
+      } finally {
+        scaleSpy.mockRestore();
+      }
+    });
   });
 });

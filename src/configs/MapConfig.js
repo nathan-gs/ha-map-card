@@ -66,6 +66,8 @@ export default class MapConfig {
   focusHistoryToggle;
   /** @type {boolean} */
   layerControl;
+  /** @type {{ metric: boolean|null, imperial: boolean|null, maxWidth: number, position: string }|null} */
+  scaleRuler;
 
   /** @type {boolean} */
   debug = false;
@@ -90,6 +92,7 @@ export default class MapConfig {
     // Clustering takes precedence while it is on.
     this.spreadMarkers = Boolean(inputConfig.spread_markers);
     this.layerControl = Boolean(inputConfig.layer_control);
+    this.scaleRuler = this._normalizeScaleRuler(inputConfig.scale_ruler);
 
     // Show a button that switches whether the fit includes history (default: false)
     this.focusHistoryToggle = Boolean(inputConfig.focus_history_toggle);
@@ -222,6 +225,28 @@ export default class MapConfig {
     }
 
     return mapOptions;
+  }
+
+  _normalizeScaleRuler(scaleRuler) {
+    if (!scaleRuler) {
+      return null;
+    }
+    const validPositions = ["bottomleft", "bottomright", "topleft", "topright"];
+    if (scaleRuler === true) {
+      return { metric: null, imperial: null, maxWidth: 100, position: "bottomleft" };
+    }
+    if (typeof scaleRuler === "object") {
+      const position = validPositions.includes(scaleRuler.position) ? scaleRuler.position : "bottomleft";
+      const parsedMaxWidth = Number(scaleRuler.max_width ?? scaleRuler.maxWidth);
+      const maxWidth = Number.isFinite(parsedMaxWidth) && parsedMaxWidth > 0 ? parsedMaxWidth : 100;
+      return {
+        metric: typeof scaleRuler.metric === "boolean" ? scaleRuler.metric : null,
+        imperial: typeof scaleRuler.imperial === "boolean" ? scaleRuler.imperial : null,
+        maxWidth,
+        position,
+      };
+    }
+    return null;
   }
 
   /** @returns {boolean} if there is a title */
