@@ -66,6 +66,8 @@ export default class MapConfig {
   focusHistoryToggle;
   /** @type {boolean} */
   layerControl;
+  /** @type {Array<object>} */
+  conditions;
 
   /** @type {boolean} */
   debug = false;
@@ -90,6 +92,9 @@ export default class MapConfig {
     // Clustering takes precedence while it is on.
     this.spreadMarkers = Boolean(inputConfig.spread_markers);
     this.layerControl = Boolean(inputConfig.layer_control);
+    this.conditions = Array.isArray(inputConfig.conditions)
+      ? inputConfig.conditions
+      : (inputConfig.conditions ? [inputConfig.conditions] : []);
 
     // Show a button that switches whether the fit includes history (default: false)
     this.focusHistoryToggle = Boolean(inputConfig.focus_history_toggle);

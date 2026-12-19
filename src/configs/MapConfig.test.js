@@ -343,4 +343,21 @@ describe("MapConfig vector_style (#203)", () => {
     expect(singleCfg.vectorLayers).toHaveLength(1);
     expect(singleCfg.vectorLayers[0].style.light).toBe("https://styles.example.com/transit.json");
   });
+
+  it("parses card-level conditions array or single object", () => {
+    expect(new MapConfig({ x: 0.1, y: 0.1 }).conditions).toEqual([]);
+    const cfg = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      conditions: [{ condition: "state", state_not: "home" }],
+    });
+    expect(cfg.conditions).toEqual([{ condition: "state", state_not: "home" }]);
+
+    const single = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      conditions: { condition: "state", state_not: "home" },
+    });
+    expect(single.conditions).toEqual([{ condition: "state", state_not: "home" }]);
+  });
 });
