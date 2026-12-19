@@ -6,6 +6,7 @@ import Logger from "../util/Logger.js"
 import EntityConfig from "../configs/EntityConfig.js";
 import EntityHistoryManager from "./EntityHistoryManager.js";
 import TimelineEntry from "./TimelineEntry.js";
+import { hasTemplate, isSimpleTemplate, resolveSimpleTemplate, subscribeRenderTemplate } from "../util/TemplateResolver.js";
 
 export default class Entity {
   /** @type {EntityConfig} */
@@ -65,6 +66,21 @@ export default class Entity {
    * @type {LatLng}
    */
   _lastSetLatLng;
+  /**
+   * @private
+   * @type {string|null}
+   */
+  _renderedIconTemplate = null;
+  /**
+   * @private
+   * @type {string|null}
+   */
+  _renderedPictureTemplate = null;
+  /**
+   * @private
+   * @type {Array<() => void>}
+   */
+  _templateUnsubs = [];
 
   constructor(config, hass, map, historyService, dateRangeManager, linkedEntityService, darkMode) {
     this.config = config;
@@ -108,9 +124,34 @@ export default class Entity {
    */
   get picture() {
     // If no configured picture, fallback to entity picture
-    let picture = this.config.picture ?? this.attributes.entity_picture;
+    let picture = this._resolveConfigTemplate(this.config.picture, this._renderedPictureTemplate)
+      ?? this.attributes.entity_picture;
     // Skip if neither found and return null
     return picture ? this.hass.hassUrl(picture) : null;
+  }
+
+  /**
+   * Resolve a static or templated config value (`icon` / `picture`).
+   * Simple `{{ states(...) }}` and `{{ state_attr(...) }}` expressions resolve
+   * synchronously from `hass.states`; full Jinja2 templates use their latest
+   * `render_template` subscription result.
+   * @private
+   * @param {string|null|undefined} rawValue
+   * @param {string|null} renderedTemplate
+   * @returns {string|null}
+   */
+  _resolveConfigTemplate(rawValue, renderedTemplate) {
+    if (!rawValue) {
+      return null;
+    }
+    if (!hasTemplate(rawValue)) {
+      return rawValue;
+    }
+    if (isSimpleTemplate(rawValue)) {
+      const resolved = resolveSimpleTemplate(rawValue, this.hass);
+      return resolved || null;
+    }
+    return renderedTemplate || null;
   }
 
   /** @returns {LatLng} */
@@ -176,9 +217,84 @@ export default class Entity {
       this._clusterGroup = clusterGroup;
       this._setupPillZoomListener();
     }
+    this._setupTemplateSubscriptions();
     this.historyManager.setup();
     this.circle.setup();
     this.geoJson.setup();
+  }
+
+  /**
+   * Subscribe to Home Assistant `render_template` for full Jinja2 templates on
+   * `icon` and `picture` (simple `states()`/`state_attr()` templates resolve
+   * synchronously on demand without a subscription).
+   * @private
+   */
+  _setupTemplateSubscriptions() {
+    if (this._templateUnsubs.length > 0) {
+      return;
+    }
+    if (this.config.icon && hasTemplate(this.config.icon) && !isSimpleTemplate(this.config.icon)) {
+      const unsub = subscribeRenderTemplate(
+        this.hass,
+        this.config.icon,
+        (result) => {
+          this._renderedIconTemplate = result;
+          this._syncMarkerIconAndPicture();
+        },
+        { entity: this.id }
+      );
+      this._templateUnsubs.push(unsub);
+    }
+    if (this.config.picture && hasTemplate(this.config.picture) && !isSimpleTemplate(this.config.picture)) {
+      const unsub = subscribeRenderTemplate(
+        this.hass,
+        this.config.picture,
+        (result) => {
+          this._renderedPictureTemplate = result;
+          this._syncMarkerIconAndPicture();
+        },
+        { entity: this.id }
+      );
+      this._templateUnsubs.push(unsub);
+    }
+  }
+
+  /**
+   * Compute display-mode-filtered icon and picture values for the marker element.
+   * @private
+   * @returns {{ icon: string|null|undefined, picture: string|null }}
+   */
+  _resolveDisplayIconAndPicture() {
+    let icon = this.icon;
+    let picture = this.picture;
+    if (this.display == "icon") {
+      picture = null;
+    }
+    if (this.display == "state" || this.display == "attribute") {
+      picture = null;
+      icon = null;
+    }
+    if (this.display == "pill") {
+      icon = null;
+    }
+    return { icon, picture };
+  }
+
+  /**
+   * Sync live icon/picture values onto the existing marker element in place.
+   * @private
+   */
+  _syncMarkerIconAndPicture() {
+    if (!this._markerEl) return;
+    const { icon, picture } = this._resolveDisplayIconAndPicture();
+    const nextIcon = icon ?? "";
+    const nextPicture = picture ?? "";
+    if (this._markerEl.icon !== nextIcon) {
+      this._markerEl.icon = nextIcon;
+    }
+    if (this._markerEl.picture !== nextPicture) {
+      this._markerEl.picture = nextPicture;
+    }
   }
 
   /**
@@ -300,7 +416,8 @@ export default class Entity {
   }
 
   get icon() {
-    return this.config.icon ?? this.attributes.icon;
+    return this._resolveConfigTemplate(this.config.icon, this._renderedIconTemplate)
+      ?? this.attributes.icon;
   }
 
   /**
@@ -490,6 +607,9 @@ export default class Entity {
         if (this._markerEl.rotation !== nextRotation) {
           this._markerEl.rotation = nextRotation;
         }
+        if (hasTemplate(this.config.icon) || hasTemplate(this.config.picture)) {
+          this._syncMarkerIconAndPicture();
+        }
       }
 
       this.updateDistanceTooltip(this.hass);
@@ -522,24 +642,13 @@ export default class Entity {
    */
   createMapMarker() {
     Logger.debug("[MarkerEntity] Creating marker for " + this.id + " with display mode " + this.display);
-    let icon = this.icon;
-    let picture = this.picture;
-    if (this.display == "icon") {
-      picture = null;
-    }
-    if (this.display == "state" || this.display == "attribute") {
-      picture = null;
-      icon = null;
-    }
+    const { icon, picture } = this._resolveDisplayIconAndPicture();
 
     const extraCssClasses = this.darkMode ? "dark" : "";
     // Pill mode (opt-in via display: pill): zone icon + initials when the entity
     // is in a named place; falls back to the normal initials marker otherwise.
     // placeIcon already returns null unless display === "pill".
     const placeIcon = this.placeIcon;
-    if (this.display == "pill") {
-      icon = null;
-    }
     // Pill-callout geometry (must match MapCardEntityMarker's pill render): the
     // pill sits up-left of the point with a short leader line down-right to a
     // dot on the exact location, so it doesn't cover what's underneath. The
@@ -608,6 +717,13 @@ export default class Entity {
 
   cleanup(clusterGroup = null) {
     this.historyManager.cleanup();
+
+    if (this._templateUnsubs.length > 0) {
+      this._templateUnsubs.forEach((unsub) => unsub());
+      this._templateUnsubs = [];
+    }
+    this._renderedIconTemplate = null;
+    this._renderedPictureTemplate = null;
 
     if (this._onZoomEnd) {
       this.map?.off?.("zoomend", this._onZoomEnd);

@@ -90,7 +90,7 @@ export default class MapCard extends LitElement {
     this.initialViewRenderService = new InitialViewRenderService(this.map, this._config, this.hass, this.entitiesRenderService);
 
     this.pluginsRenderService = new PluginsRenderService(this.map, this.hass, this._config.plugins);
-    this.geoJsonRenderService = new GeoJsonRenderService(this.map, this.hass, this._config.geojson);
+    this.geoJsonRenderService = new GeoJsonRenderService(this.map, this.hass, this._config.geojson, this.urlResolver);
 
     try {
       this.pluginsRenderService.setup();
@@ -487,6 +487,7 @@ export default class MapCard extends LitElement {
     this.dateRangeManager?.disconnect();
     this.dateRangeManager = undefined;
     this.linkedEntityService?.disconnect();
+    this.urlResolver?.disconnect?.();
     this.pluginsRenderService?.cleanup();
     this.tileLayersService?.cleanup?.();
     this.geoJsonRenderService?.cleanup();

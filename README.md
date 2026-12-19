@@ -164,14 +164,22 @@ entities:
 
 ### URL Entity lookup
 
-You can add dynamic url's, for example to use a sensor value in the url. When the parameter changes, the map will redraw with the new tile layer.
+Dynamic templates are supported across `tile_layer_url`, `tile_layer_attribution`, `tile_layers` (`url`), `wms` (`url`), `vector_style`, `vector_layers` (`style`), `geojson` (`url`), and entity `icon` / `picture`. When the referenced entity or template output changes, the layer or marker updates automatically.
+
+```yaml
+tile_layer_url: https://tile.example.com/{{ states('sensor.test') }}/{z}/{x}/{y}.png
 ```
-tile_layer_url: https://tile.example.com/{{states('sensor.test') }}/{z}/{x}/{y}.png
+
+```yaml
+entities:
+  - entity: person.alice
+    display: icon
+    icon: "{% if is_state(entity, 'home') %}mdi:home-account{% else %}mdi:walk{% endif %}"
 ```
 
 > ##### TIP
 >
-> It only supports `states` without any filters, this is a crude javascript regex based implementation, not the Jinja2 templating engine from Home Assistant.
+> Simple `{{ states('...') }}` and `{{ state_attr('...', '...') }}` expressions are resolved synchronously from `hass.states` with no extra roundtrip. Full Home Assistant Jinja2 templates (filters, `{% if ... %}`, `is_state()`, etc.) are evaluated live via Home Assistant's `render_template` WebSocket API.
 
 
 ### Entity options
@@ -181,8 +189,8 @@ Either the name of the `entity` or:
 |------------------------|---------------------------------------|-----------------------------------------------------------------------------------------------|
 | `entity`               |                                       | The entity id                                                                                 |
 | `display`              | `marker`                              | `icon`, `state`, `attribute`, `marker` or `pill`. <br/>`marker` will display the picture if available. <br/>`icon` will display the icon if available, otherwise a label composed of first letters of the entity's name. <br/>`pill` shows the entity's **current zone icon + its picture (or initials)** together when it is inside a Home Assistant zone, and the normal marker otherwise. See [Place pill](#place-pill-display-pill). |
-| `picture`              |                                       | Set a custom picture to use on the marker.                                                    |
-| `icon`                 |                                       | Set a custom icon to use if `display` is set to `icon`. e.g. `mdi:cake`                           |
+| `picture`              |                                       | Set a custom picture to use on the marker. Supports templates such as `{{ states('sensor.my_picture') }}`, `{{ state_attr('...', '...') }}`, or full Home Assistant Jinja2 templates (with `entity` bound to the entity ID). |
+| `icon`                 |                                       | Set a custom icon to use if `display` is set to `icon`. e.g. `mdi:cake` or `{{ states('sensor.my_icon') }}` (also supports `state_attr(...)` and full Home Assistant Jinja2 templates with `entity` bound to the entity ID). |
 | `label`                |                                       | Set a custom text label to display on the marker (overrides auto-generated initials). On picture markers, `label` / `prefix` / `suffix` overlay the photo; auto-generated initials do not. |
 | `attribute`            |                                       | Set an attribute to use if `display` is set to `attribute`. e.g. `speed`                |
 | `prefix`            |                                       | Optional prefix for a value if `display` is set to `attribute`                |
