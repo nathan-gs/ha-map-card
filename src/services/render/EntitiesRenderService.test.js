@@ -1263,6 +1263,193 @@ describe("EntitiesRenderService", () => {
       expect(service.entities[1].config.color).toBe("blue");
     });
   });
+
+  describe("per-entity and card-level conditions", () => {
+    it("filters entities on setup and dynamically hides/shows them on render without recreating unchanged markers", async () => {
+      const cleanedIds = [];
+      const mockMap = { addLayer: jest.fn(), off: jest.fn() };
+      const initialHass = {
+        states: {
+          "person.alice": { state: "home", attributes: { latitude: 51.0, longitude: 3.0, battery_level: 90 } },
+          "person.bob": { state: "not_home", attributes: { latitude: 51.1, longitude: 3.1, battery_level: 15 } },
+          "device_tracker.car": { state: "not_home", attributes: { latitude: 51.2, longitude: 3.2, speed: 50 } },
+        },
+      };
+      const configs = [
+        new EntityConfig("person.alice", { historyStart: null, historyEnd: "now" }),
+        new EntityConfig("person.bob", { historyStart: null, historyEnd: "now" }),
+        new EntityConfig({
+          entity: "device_tracker.car",
+          conditions: [{ condition: "numeric_state", attribute: "speed", above: 20 }],
+        }, { historyStart: null, historyEnd: "now" }),
+      ];
+      // Card-level condition: hide entities that are at "home"
+      const cardConditions = [{ condition: "state", state_not: "home" }];
+
+      const service = new EntitiesRenderService(
+        mockMap,
+        initialHass,
+        new FocusFollowConfig("none"),
+        configs,
+        {},
+        {},
+        {},
+        false,
+        false,
+        null,
+        [],
+        { historyStart: null, historyEnd: "now" },
+        null,
+        cardConditions
+      );
+      service._createEntity = jest.fn((cfg) => ({
+        id: cfg.id,
+        config: cfg,
+        hass: service.hass,
+        latLng: new LatLng(51.0, 3.0),
+        update: jest.fn(),
+        cleanup: jest.fn(() => cleanedIds.push(cfg.id)),
+      }));
+
+      service.setup();
+      // alice is home (hidden by card condition); bob and moving car are visible
+      expect(service.entities.map((e) => e.id)).toEqual(["person.bob", "device_tracker.car"]);
+      const bobRef = service.entities[0];
+
+      // Alice leaves home -> appears; car stops (speed 0) -> hidden & cleaned up; bob untouched
+      const nextHass = {
+        states: {
+          "person.alice": { state: "not_home", attributes: { latitude: 51.0, longitude: 3.0, battery_level: 90 } },
+          "person.bob": { state: "not_home", attributes: { latitude: 51.1, longitude: 3.1, battery_level: 15 } },
+          "device_tracker.car": { state: "not_home", attributes: { latitude: 51.2, longitude: 3.2, speed: 0 } },
+        },
+      };
+      await service.render(nextHass);
+      expect(service.entities.map((e) => e.id)).toEqual(["person.alice", "person.bob"]);
+      expect(service.entities[1]).toBe(bobRef);
+      expect(cleanedIds).toEqual(["device_tracker.car"]);
+
+      // Car starts moving again -> re-created
+      const thirdHass = {
+        states: {
+          ...nextHass.states,
+          "device_tracker.car": { state: "not_home", attributes: { latitude: 51.2, longitude: 3.2, speed: 40 } },
+        },
+      };
+      await service.render(thirdHass);
+      expect(service.entities.map((e) => e.id)).toEqual(["person.alice", "person.bob", "device_tracker.car"]);
+    });
+
+    it("applies card-level and rule-level conditions to geo_location_sources and entityFilter entities", async () => {
+      const mockMap = { addLayer: jest.fn(), off: jest.fn() };
+      const initialHass = {
+        states: {
+          "geo_location.strike_close": { state: "5", attributes: { source: "blitzortung", latitude: 51.1, longitude: 3.1 } },
+          "geo_location.strike_far": { state: "80", attributes: { source: "blitzortung", latitude: 52.1, longitude: 4.1 } },
+          "person.alice": { state: "home", attributes: { latitude: 51.0, longitude: 3.0 } },
+          "person.bob": { state: "not_home", attributes: { latitude: 51.2, longitude: 3.2 } },
+        },
+      };
+      const sources = [
+        new GeoLocationSourceConfig({
+          source: "blitzortung",
+          conditions: [{ condition: "numeric_state", below: 25 }],
+        }),
+      ];
+      const filter = new EntityFilterConfig({
+        include: [
+          {
+            entity: "person.*",
+            conditions: [{ condition: "state", state_not: "home" }],
+          },
+        ],
+      });
+      const service = new EntitiesRenderService(
+        mockMap,
+        initialHass,
+        new FocusFollowConfig("none"),
+        [],
+        {},
+        {},
+        {},
+        false,
+        false,
+        null,
+        sources,
+        { historyStart: null, historyEnd: "now" },
+        filter,
+        []
+      );
+      service._createEntity = jest.fn((cfg) => ({
+        id: cfg.id,
+        config: cfg,
+        hass: service.hass,
+        update: jest.fn(),
+        cleanup: jest.fn(),
+      }));
+
+      service.setup();
+      expect(service.entities.map((e) => e.id)).toEqual(["geo_location.strike_close", "person.bob"]);
+
+      // Alice leaves home -> appears via filter rule
+      await service.render({
+        states: {
+          ...initialHass.states,
+          "person.alice": { state: "not_home", attributes: { latitude: 51.0, longitude: 3.0 } },
+        },
+      });
+      expect(service.entities.map((e) => e.id)).toEqual(["geo_location.strike_close", "person.bob", "person.alice"]);
+    });
+
+    it("reacts to screen media_query changes and removes matchMedia listeners on cleanup", () => {
+      const origMatchMedia = window.matchMedia;
+      let matches = false;
+      let changeListener = null;
+      const removeEventListener = jest.fn();
+      window.matchMedia = jest.fn(() => ({
+        get matches() { return matches; },
+        addEventListener: jest.fn((ev, cb) => { if (ev === "change") changeListener = cb; }),
+        removeEventListener,
+      }));
+
+      try {
+        const mockMap = { addLayer: jest.fn(), off: jest.fn() };
+        const cfg = new EntityConfig({
+          entity: "person.alice",
+          conditions: [{ condition: "screen", media_query: "(min-width: 800px)" }],
+        }, { historyStart: null, historyEnd: "now" });
+        const service = new EntitiesRenderService(
+          mockMap,
+          { states: { "person.alice": { state: "home", attributes: { latitude: 51, longitude: 3 } } } },
+          new FocusFollowConfig("none"),
+          [cfg],
+          {},
+          {},
+          {},
+          false,
+          false
+        );
+        service._createEntity = jest.fn((c) => ({
+          id: c.id,
+          config: c,
+          update: jest.fn(),
+          cleanup: jest.fn(),
+        }));
+
+        service.setup();
+        expect(service.entities).toHaveLength(0);
+
+        matches = true;
+        changeListener();
+        expect(service.entities.map((e) => e.id)).toEqual(["person.alice"]);
+
+        service.cleanup();
+        expect(removeEventListener).toHaveBeenCalledWith("change", changeListener);
+      } finally {
+        window.matchMedia = origMatchMedia;
+      }
+    });
+  });
 });
 
 function testDataToMarker(testData, focusOnFit = true) {

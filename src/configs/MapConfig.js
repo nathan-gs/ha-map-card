@@ -83,6 +83,8 @@ export default class MapConfig {
   layerControl;
   /** @type {{ metric: boolean|null, imperial: boolean|null, maxWidth: number, position: string }|null} */
   scaleRuler;
+  /** @type {Array<object>} */
+  conditions;
 
   /** @type {boolean} */
   debug = false;
@@ -110,6 +112,9 @@ export default class MapConfig {
     this.spreadMarkers = Boolean(inputConfig.spread_markers);
     this.layerControl = Boolean(inputConfig.layer_control);
     this.scaleRuler = this._normalizeScaleRuler(inputConfig.scale_ruler);
+    this.conditions = Array.isArray(inputConfig.conditions)
+      ? inputConfig.conditions
+      : (inputConfig.conditions ? [inputConfig.conditions] : []);
 
     // Show a button that switches whether the fit includes history (default: false)
     this.focusHistoryToggle = Boolean(inputConfig.focus_history_toggle);
