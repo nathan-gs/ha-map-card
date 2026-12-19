@@ -116,5 +116,22 @@ describe("EntityConfig", () => {
       const unset = new EntityConfig({ entity: "person.a" }, defaults);
       expect(unset.historyColorGradient).toBeNull();
     });
+
+    it("parses entity-level conditions array or single object", () => {
+      const none = new EntityConfig({ entity: "person.a" }, defaults);
+      expect(none.conditions).toEqual([]);
+
+      const arr = new EntityConfig({
+        entity: "person.a",
+        conditions: [{ condition: "state", state_not: "home" }],
+      }, defaults);
+      expect(arr.conditions).toHaveLength(1);
+
+      const single = new EntityConfig({
+        entity: "person.a",
+        conditions: { condition: "state", state: "not_home" },
+      }, defaults);
+      expect(single.conditions).toEqual([{ condition: "state", state: "not_home" }]);
+    });
   });
 });

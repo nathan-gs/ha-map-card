@@ -8,6 +8,7 @@ import HaDateRangeService from "../HaDateRangeService";
 import HaLinkedEntityService from "../HaLinkedEntityService";
 import HaHistoryService from "../HaHistoryService";
 import FocusFollowConfig from "../../configs/FocusFollowConfig";
+import { checkConditionsMet, extractScreenMediaQueries } from "../../util/ConditionEvaluator";
 
 
 export default class EntitiesRenderService {
@@ -53,6 +54,10 @@ export default class EntitiesRenderService {
   entityFilter = null;
   /** @type {object} */
   entityDefaults = {};
+  /** @type {Array<object>} */
+  conditions = [];
+  /** @type {Array<{ mql: MediaQueryList, listener: () => void }>} */
+  _mediaQueryListeners = [];
   /** @type {Array<Entity>|null} */
   _staticEntities = null;
   /** @type {Map<string, {entity: Entity, ruleIndex: number}>} */
@@ -64,7 +69,7 @@ export default class EntitiesRenderService {
   /** @type {object|null} */
   _lastFilterStates = null;
 
-  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, geoLocationSources = [], entityDefaults = {}, entityFilter = null) {
+  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, geoLocationSources = [], entityDefaults = {}, entityFilter = null, conditions = []) {
     this.map = map;
     this.hass = hass;
     this.focusFollowConfig = focusFollowConfig;
@@ -78,6 +83,7 @@ export default class EntitiesRenderService {
     this.geoLocationSources = geoLocationSources ?? [];
     this.entityDefaults = entityDefaults ?? {};
     this.entityFilter = entityFilter ?? null;
+    this.conditions = Array.isArray(conditions) ? conditions : [];
   }
 
   setup() {
@@ -93,11 +99,14 @@ export default class EntitiesRenderService {
     }
 
     this._staticEntities = this.entityConfigs
+      .filter((configEntity) => this._isEntityConditionMet(configEntity))
       .map((configEntity) => this._createEntity(configEntity))
       .filter((entity) => entity);
     this._rebuildEntitiesList();
     this._syncGeoLocationEntities(true);
     this._syncFilteredEntities(true);
+
+    this._setupMediaQueryListeners();
 
     if (!this.focusFollowConfig.isNone && this.focusFollowConfig.hasPause) {
       this._setupFollowPauseListeners();
@@ -151,6 +160,15 @@ export default class EntitiesRenderService {
 
     entityConfigs.forEach((configEntity) => {
       const existingEntity = existingEntities.get(configEntity.id);
+      const visible = this._isEntityConditionMet(configEntity);
+
+      if (!visible) {
+        if (existingEntity) {
+          existingEntity.cleanup(this.markerClusterGroup);
+          existingEntities.delete(configEntity.id);
+        }
+        return;
+      }
 
       if (existingEntity && !changedEntityIds.has(configEntity.id)) {
         existingEntity.hass = hass;
@@ -180,6 +198,7 @@ export default class EntitiesRenderService {
     this._rebuildEntitiesList();
     this._syncGeoLocationEntities(true);
     this._syncFilteredEntities(true);
+    this._setupMediaQueryListeners();
     this._lastFollowViewKey = null;
   }
 
@@ -195,6 +214,141 @@ export default class EntitiesRenderService {
   }
 
   /**
+   * Normalize a raw conditions field into an array.
+   * @private
+   * @param {Array<object>|object|null|undefined} raw
+   * @returns {Array<object>}
+   */
+  _normalizeConditions(raw) {
+    if (!raw) {
+      return [];
+    }
+    return Array.isArray(raw) ? raw : [raw];
+  }
+
+  /**
+   * Returns true if any card-level, entity-level, or dynamic-rule visibility conditions are set.
+   * @private
+   * @returns {boolean}
+   */
+  _hasAnyConditions() {
+    if (this.conditions?.length > 0) {
+      return true;
+    }
+    if (this.entityConfigs?.some((cfg) => cfg.conditions?.length > 0)) {
+      return true;
+    }
+    if (this.geoLocationSources?.some((src) => this._normalizeConditions(src.options?.conditions).length > 0)) {
+      return true;
+    }
+    if (this.entityFilter?.include?.some((rule) => this._normalizeConditions(rule.options?.conditions).length > 0)) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Evaluate combined card-level and entity-level conditions for `configEntity`.
+   * @private
+   * @param {{ id: string, conditions?: Array<object> }} configEntity
+   * @returns {boolean}
+   */
+  _isEntityConditionMet(configEntity) {
+    const cardConds = this.conditions ?? [];
+    const entConds = this._normalizeConditions(configEntity?.conditions);
+    if (cardConds.length === 0 && entConds.length === 0) {
+      return true;
+    }
+    if (cardConds.length > 0 && !checkConditionsMet(cardConds, this.hass, configEntity.id)) {
+      return false;
+    }
+    if (entConds.length > 0 && !checkConditionsMet(entConds, this.hass, configEntity.id)) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Dynamically show or hide static entities as their condition results change.
+   * @private
+   */
+  _syncConditionalEntities() {
+    if (!this._hasAnyConditions()) {
+      return;
+    }
+    const currentStatic = this._staticEntities ?? this.entities;
+    const activeById = new Map(currentStatic.map((e) => [e.id, e]));
+    const nextStatic = [];
+    let changed = false;
+
+    for (const configEntity of (this.entityConfigs ?? [])) {
+      const existing = activeById.get(configEntity.id);
+      const visible = this._isEntityConditionMet(configEntity);
+
+      if (visible) {
+        if (existing) {
+          nextStatic.push(existing);
+          activeById.delete(configEntity.id);
+        } else {
+          const created = this._createEntity(configEntity);
+          if (created) {
+            nextStatic.push(created);
+            changed = true;
+          }
+        }
+      } else if (existing) {
+        existing.cleanup?.(this.markerClusterGroup);
+        activeById.delete(configEntity.id);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this._staticEntities = nextStatic;
+      this._rebuildEntitiesList();
+      this._lastFollowViewKey = null;
+    }
+  }
+
+  /**
+   * Watch media queries referenced by `screen` conditions so entities toggle live.
+   * @private
+   */
+  _setupMediaQueryListeners() {
+    this._cleanupMediaQueryListeners();
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const allConditions = [
+      ...(this.conditions ?? []),
+      ...(this.entityConfigs ?? []).flatMap((cfg) => cfg.conditions ?? []),
+      ...(this.geoLocationSources ?? []).flatMap((src) => this._normalizeConditions(src.options?.conditions)),
+      ...(this.entityFilter?.include ?? []).flatMap((rule) => this._normalizeConditions(rule.options?.conditions)),
+    ];
+    const queries = extractScreenMediaQueries(allConditions);
+    for (const query of queries) {
+      const mql = window.matchMedia(query);
+      const listener = () => {
+        this._syncConditionalEntities();
+        this._syncGeoLocationEntities(true);
+        this._syncFilteredEntities(true);
+      };
+      if (typeof mql?.addEventListener === "function") {
+        mql.addEventListener("change", listener);
+        this._mediaQueryListeners.push({ mql, listener });
+      }
+    }
+  }
+
+  /** @private */
+  _cleanupMediaQueryListeners() {
+    for (const { mql, listener } of this._mediaQueryListeners) {
+      mql.removeEventListener?.("change", listener);
+    }
+    this._mediaQueryListeners = [];
+  }
+
+  /**
    * Synchronize dynamically discovered `geo_location.*` entities matching
    * configured `geo_location_sources` in place without rebuilding the map (#70).
    * @private
@@ -207,7 +361,7 @@ export default class EntitiesRenderService {
     }
 
     const states = this.hass?.states ?? null;
-    if (!force && states === this._lastGeoStates) {
+    if (!force && states === this._lastGeoStates && !this._hasAnyConditions()) {
       return false;
     }
     this._lastGeoStates = states;
@@ -224,7 +378,9 @@ export default class EntitiesRenderService {
         const stateObj = states[entityId];
         for (let i = 0; i < this.geoLocationSources.length; i++) {
           if (this.geoLocationSources[i].matches(entityId, stateObj)) {
-            desired.set(entityId, i);
+            if (this._isEntityConditionMet({ id: entityId, conditions: this.geoLocationSources[i].options?.conditions })) {
+              desired.set(entityId, i);
+            }
             break;
           }
         }
@@ -273,7 +429,7 @@ export default class EntitiesRenderService {
     }
 
     const states = this.hass?.states ?? null;
-    if (!force && states === this._lastFilterStates) {
+    if (!force && states === this._lastFilterStates && !this._hasAnyConditions()) {
       return false;
     }
     this._lastFilterStates = states;
@@ -289,7 +445,10 @@ export default class EntitiesRenderService {
         }
         const ruleIndex = this.entityFilter.matchRuleIndex(entityId);
         if (ruleIndex >= 0) {
-          desired.set(entityId, ruleIndex);
+          const ruleConds = this.entityFilter.include?.[ruleIndex]?.options?.conditions;
+          if (this._isEntityConditionMet({ id: entityId, conditions: ruleConds })) {
+            desired.set(entityId, ruleIndex);
+          }
         }
       }
     }
@@ -410,6 +569,7 @@ export default class EntitiesRenderService {
       this.map.off('dragend', this._scheduleResume);
       this.map.off('zoomend', this._scheduleResume);
     }
+    this._cleanupMediaQueryListeners();
     this.entities.forEach((entity) => {
       entity.cleanup?.(this.markerClusterGroup);
     });
@@ -421,6 +581,7 @@ export default class EntitiesRenderService {
 
   async render(hass = this.hass) {
     this.hass = hass;
+    this._syncConditionalEntities();
     const geoChanged = this._syncGeoLocationEntities();
     this._syncFilteredEntities(geoChanged);
     this.entities.forEach((ent) => {

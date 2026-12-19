@@ -459,4 +459,21 @@ describe("MapConfig vector_style (#203)", () => {
     expect(mixed.entityFilter.include[0].pattern).toBe("sensor.hft_*_status");
     expect(mixed.entityFilter.include[1].pattern).toBe("person.*");
   });
+
+  it("parses card-level conditions array or single object", () => {
+    expect(new MapConfig({ x: 0.1, y: 0.1 }).conditions).toEqual([]);
+    const cfg = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      conditions: [{ condition: "state", state_not: "home" }],
+    });
+    expect(cfg.conditions).toEqual([{ condition: "state", state_not: "home" }]);
+
+    const single = new MapConfig({
+      x: 0.1,
+      y: 0.1,
+      conditions: { condition: "state", state_not: "home" },
+    });
+    expect(single.conditions).toEqual([{ condition: "state", state_not: "home" }]);
+  });
 });
