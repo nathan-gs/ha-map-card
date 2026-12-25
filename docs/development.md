@@ -26,6 +26,16 @@ This project uses [devenv.sh](https://devenv.sh/).
 
 The build writes `dist/map-card.js`.
 
+## Browser tests
+
+`npm test` runs the unit tests. `npm run test:e2e` loads the built card in Chromium, on a page that stands in for Home Assistant, and checks what it draws: the map, markers, buttons, history trails and GeoJSON. The tests and the fake Home Assistant are in [`e2e/`](https://github.com/nathan-gs/ha-map-card/tree/main/e2e), and they run on every pull request and before every release.
+
+* `npm run build`, as the tests use `dist/map-card.js`
+* `npx playwright install chromium`, once, to download the browser
+* `npm run test:e2e`
+
+To use a Chromium or Chrome you already have, set `CHROMIUM_PATH` to its executable and skip the download. The devenv shell does this for you.
+
 ## Plugins
 
 To extend the map without changing the card, see [Developing plugins](plugins.md#developing-plugins).

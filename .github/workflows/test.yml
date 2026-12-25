@@ -1,10 +1,11 @@
 name: Test
 
+# A change is tested once, as a pull request, before it is merged. The release
+# workflow calls this one as well, so that commits pushed straight to main are
+# tested before they are published.
 on:
-  push:
-    branches:
-      - main
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 jobs:
@@ -22,3 +23,15 @@ jobs:
       - run: npm run build
       - run: npm run lint
       - run: npm test
+      # The runner image already has Chrome: running the browser tests in it
+      # saves downloading a browser on every run.
+      - name: Run the browser tests in the runner's Chrome
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:e2e
+      - name: Keep the traces of failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

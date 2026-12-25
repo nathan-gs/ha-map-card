@@ -12,3 +12,7 @@ devenv.local.nix
 dist/*
 
 .vscode/settings.json
+
+# Playwright
+test-results/
+playwright-report/
