@@ -28,7 +28,7 @@ The build writes `dist/map-card.js`.
 
 ## Browser tests
 
-`npm test` runs the unit tests. `npm run test:e2e` loads the built card in Chromium, on a page that stands in for Home Assistant, and checks what it draws: the map, markers, buttons, history trails and GeoJSON. The tests and the fake Home Assistant are in [`e2e/`](https://github.com/nathan-gs/ha-map-card/tree/main/e2e).
+`npm test` runs the unit tests. `npm run test:e2e` loads the built card in Chromium, on a page that stands in for Home Assistant, and checks what it draws: the map, markers, buttons, history trails and GeoJSON. The tests and the fake Home Assistant are in [`e2e/`](https://github.com/nathan-gs/ha-map-card/tree/main/e2e), and they run on every pull request.
 
 * `npm run build`, as the tests use `dist/map-card.js`
 * `npx playwright install chromium`, once, to download the browser
