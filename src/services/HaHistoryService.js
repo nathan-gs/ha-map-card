@@ -40,7 +40,7 @@ export default class HaHistoryService {
         return;
       }
 
-      let params = {  
+      const params = {  
         type: 'history/stream',  
         entity_ids: trackerEntityIds,
         significant_changes_only: false,
@@ -56,9 +56,9 @@ export default class HaHistoryService {
       const sub = this.hass.connection.subscribeMessage(
         (message) => {
           // entities providing results
-          Object.entries(message?.states ?? {}).map(([messageEntityId, value]) => {
+          Object.entries(message?.states ?? {}).forEach(([messageEntityId, value]) => {
             // Each entity can return own results
-            value?.map((state) => {
+            value?.forEach((state) => {
               // Get states from each
               if(state?.a?.latitude != null && state?.a?.longitude != null) {
                 Logger.debug("[HaHistoryService]: received new msg for entity id: " + messageEntityId + " for entity: " + entityId);

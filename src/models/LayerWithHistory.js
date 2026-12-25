@@ -50,7 +50,7 @@ export default class LayerWithHistory extends Layer {
     this.options[this.config.historyProperty] = date.toISOString();
 
     // Draw our new layer
-    let newLayer = this.isWms ? 
+    const newLayer = this.isWms ? 
       new WMS(this.url, this.options).addTo(this.map) :
       new TileLayer(this.url, this.options).addTo(this.map);
 
@@ -85,11 +85,11 @@ export default class LayerWithHistory extends Layer {
 
       // if we have a historyStart
       if (this.config.historyStart) {
-        let historyStart = this.config.historyStart;
+        const historyStart = this.config.historyStart;
 
         // If start is an entity, setup entity config
         if (HaMapUtilities.isHistoryEntityConfig(historyStart)) {
-          let entity = historyStart['entity'] ?? historyStart;
+          const entity = historyStart['entity'] ?? historyStart;
           Logger.debug(`[LayerWithHistory]: WMS Layer linked entity history_start: ${entity}`);
 
           // Link history

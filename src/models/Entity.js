@@ -143,7 +143,7 @@ export default class Entity {
    */
   get picture() {
     // If no configured picture, fallback to entity picture
-    let picture = this._resolveConfigTemplate(this.config.picture, this._renderedPictureTemplate)
+    const picture = this._resolveConfigTemplate(this.config.picture, this._renderedPictureTemplate)
       ?? this.attributes.entity_picture;
     // Skip if neither found and return null
     return picture ? this.hass.hassUrl(picture) : null;
@@ -192,7 +192,7 @@ export default class Entity {
     // multiple lat/lng sources to be used. This method will call down through these looking for a
     // lat/lng value if none is defined on the parent entity.
     // If any, see if we can get a lng/lat from one instead
-    let subTrackerIds = this.attributes.device_trackers ?? []
+    const subTrackerIds = this.attributes.device_trackers ?? []
     for (let t = 0; t < subTrackerIds.length; t++) {
       const entity = this.hass.states[subTrackerIds[t]];
       if (entity?.attributes?.latitude != null && entity.attributes.longitude != null) {

@@ -12,7 +12,7 @@ export default class PluginConfig {
   options;
 
   constructor(hacs, url, name, options) {
-    this.hacs = hacs,
+    this.hacs = hacs;
     this.url = url;
     this.name = name;
     this.options = { ...options };
