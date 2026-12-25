@@ -2,7 +2,7 @@
 title: Layers
 description: Add WMS, raster tile and vector overlays to custom:map-card, toggle them with a layer control or one-tap buttons, and let them follow a date.
 section: Configuration
-nav_order: 11
+nav_order: 13
 ---
 # Layers
 

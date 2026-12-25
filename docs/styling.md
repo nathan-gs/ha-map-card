@@ -2,7 +2,7 @@
 title: Styling
 description: Style custom:map-card with CSS ::part() hooks for the card, map, buttons and markers, and see how it lays out in right-to-left languages.
 section: Configuration
-nav_order: 14
+nav_order: 16
 ---
 # Styling
 

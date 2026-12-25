@@ -2,7 +2,7 @@
 title: History
 description: Show where entities have been in custom:map-card, with fixed or relative ranges, a date picker on the dashboard, and color gradients over time.
 section: Configuration
-nav_order: 9
+nav_order: 11
 ---
 # History
 

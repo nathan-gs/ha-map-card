@@ -2,7 +2,7 @@
 title: Markers
 description: Add accuracy circles and badges to custom:map-card markers, and cluster or spread markers that overlap.
 section: Configuration
-nav_order: 7
+nav_order: 9
 ---
 # Markers
 
