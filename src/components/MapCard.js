@@ -339,7 +339,7 @@ export default class MapCard extends LitElement {
     }
 
     const resizeObserver = new ResizeObserver(entries => {
-      for (let entry of entries) {
+      for (const entry of entries) {
         if (entry.target === this.map?.getContainer()) {
           this.map?.invalidateSize();
         }
@@ -374,7 +374,7 @@ export default class MapCard extends LitElement {
     }
     const isRtl = this._isRTL();
     this._lastRtl = isRtl;
-    let map = L.map(mapEl, mapOptions);
+    const map = L.map(mapEl, mapOptions);
     if (isRtl && map.zoomControl?.setPosition) {
       map.zoomControl.setPosition("topright");
     }
@@ -391,7 +391,7 @@ export default class MapCard extends LitElement {
     // Add dark class if darkmode
     const isDark = this._isDarkMode();
     this._lastDarkMode = isDark;
-    isDark ? mapEl.classList.add('dark') : mapEl.classList.add('light');
+    mapEl.classList.add(isDark ? 'dark' : 'light');
 
     const customAttribution =
       this._config.hasExplicitTileLayerAttribution && typeof this._config.tileLayer?.options?.attribution === "string"

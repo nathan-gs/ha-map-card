@@ -120,7 +120,7 @@ export default class InitialViewRenderService {
     }
 
     // Get lat/lng (inc sub trackers)
-    let latLng = HaMapUtilities.getEntityLatLng(entityId, hass.states);
+    const latLng = HaMapUtilities.getEntityLatLng(entityId, hass.states);
     if (latLng) return latLng;
 
     // Unable to find

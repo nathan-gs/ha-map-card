@@ -222,7 +222,7 @@ export default class EntityConfig {
 
   _generateRandomColor() {
     // Generate pseudo-random color from provided entity id
-    let str = this.id;
+    const str = this.id;
 
     // Generate a BigInt numeric hash of the string provided.
     // 53-bit hash based on cyrb53 (c) 2018 bryc (github.com/bryc). 
@@ -237,12 +237,12 @@ export default class EntityConfig {
     h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
     h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    let hash = 4294967296 * (2097151 & h2) + (h1 >>> 0);
+    const hash = 4294967296 * (2097151 & h2) + (h1 >>> 0);
 
     // Now that we have a numeric hash, construct a CSS hsl() color with hue derived from the hash above (hash % 360), 95% saturation and 35% lightness.
     // Unlike the simplified RGB approach (#RRGGBB) this method produces colors with similar saturation and lightness, resulting in a more aesthetically pleasing palette.
     // N.B. hue value might be computed to a negative number which is not strictly allowed in HSL palette - but CSS handles these cases well.
-    let color = `hsl(${hash % 360}, 95%, 35%)`;
+    const color = `hsl(${hash % 360}, 95%, 35%)`;
     return color;
   }
 }

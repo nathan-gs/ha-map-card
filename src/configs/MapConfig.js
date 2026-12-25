@@ -175,13 +175,13 @@ export default class MapConfig {
 
 
     // Allow as none array
-    let wms = this._setConfigWithDefault(inputConfig.wms, []);
+    const wms = this._setConfigWithDefault(inputConfig.wms, []);
     this.wms = (this._setConfigWithDefault(Array.isArray(wms) ? wms : [wms], [])).map((wms) => {
       return new WmsLayerConfig(wms.url, wms.options, wms.history, null, wms.name, wms.visible, wms.button, wms.dark_mode_filter);
     });
 
     // GeoJSON layers from Home Assistant entity attributes
-    let geojson = this._setConfigWithDefault(inputConfig.geojson, []);
+    const geojson = this._setConfigWithDefault(inputConfig.geojson, []);
     this.geojson = (this._setConfigWithDefault(Array.isArray(geojson) ? geojson : [geojson], [])).map((gj) => {
       return new GeoJsonLayerConfig(gj);
     });
@@ -199,20 +199,20 @@ export default class MapConfig {
     this.effectiveMaxZoom = effectiveMaxZoom;
 
     // Allow as none array
-    let tile_layers = this._setConfigWithDefault(inputConfig.tile_layers, []);
+    const tile_layers = this._setConfigWithDefault(inputConfig.tile_layers, []);
     this.tileLayers = (this._setConfigWithDefault(Array.isArray(tile_layers) ? tile_layers : [tile_layers], [])).map((tile) => {
       const options = { maxZoom: effectiveMaxZoom, ...(tile.options ?? {}) };
       return new TileLayerConfig(tile.url, options, tile.history, null, tile.name, tile.visible, tile.button, tile.dark_mode_filter);
     });
 
     // Vector (MapLibre GL / MVT) overlay layers, allow single object or array
-    let vector_layers = this._setConfigWithDefault(inputConfig.vector_layers, []);
+    const vector_layers = this._setConfigWithDefault(inputConfig.vector_layers, []);
     this.vectorLayers = (this._setConfigWithDefault(Array.isArray(vector_layers) ? vector_layers : [vector_layers], [])).map((vec) => {
       return new VectorLayerConfig(vec);
     });
 
     // Allow as none array
-    let plugins = this._setConfigWithDefault(inputConfig.plugins, []);
+    const plugins = this._setConfigWithDefault(inputConfig.plugins, []);
     this.plugins = (this._setConfigWithDefault(Array.isArray(plugins) ? plugins : [plugins], [])).map((plugin) => {
       return new PluginConfig(plugin.hacs, plugin.url, plugin.name, plugin.options);
     });
