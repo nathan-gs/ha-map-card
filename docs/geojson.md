@@ -2,7 +2,7 @@
 title: GeoJSON
 description: Draw GeoJSON zones, routes and encoded polylines in custom:map-card, from an entity attribute or from a URL.
 section: Configuration
-nav_order: 13
+nav_order: 14
 ---
 # GeoJSON
 

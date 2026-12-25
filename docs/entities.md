@@ -2,7 +2,7 @@
 title: Entities
 description: Reference for every per-entity option of custom:map-card, from how a marker looks to its history, position and tap action.
 section: Configuration
-nav_order: 6
+nav_order: 7
 ---
 # Entities
 

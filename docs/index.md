@@ -36,7 +36,8 @@ nav_order: 1
 |------|----------------|
 | [Installation](installation.md) | HACS and manual install |
 | [Quick start](quick-start.md) | A first card and a fuller example |
-| [Examples and full config](examples.md) | Copy-pasteable examples and every option in one YAML block |
+| [Examples](examples.md) | Practical YAML examples for common setups |
+| [Full config](full-config.md) | Every configuration directive, table and YAML template on one page |
 | [Card options](card-options.md) | Every card-level option |
 | [Entities](entities.md) | Every per-entity option |
 | [Dynamic entities](dynamic-entities.md) | Wildcards, filters, geo location sources, conditions |

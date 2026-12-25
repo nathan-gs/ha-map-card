@@ -40,10 +40,11 @@ The [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) builds this o
 
 | Getting started | Configuration | More |
 |-----------------|---------------|------|
-| [Overview](https://nathan.gs/docs/ha-map-card/) | [Card options](https://nathan.gs/docs/ha-map-card/card-options/) | [Plugins](https://nathan.gs/docs/ha-map-card/plugins/) |
-| [Installation](https://nathan.gs/docs/ha-map-card/installation/) | [Entities](https://nathan.gs/docs/ha-map-card/entities/) | [Troubleshooting](https://nathan.gs/docs/ha-map-card/troubleshooting/) |
-| [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) | [Dynamic entities](https://nathan.gs/docs/ha-map-card/dynamic-entities/) | [Development](https://nathan.gs/docs/ha-map-card/development/) |
-| [Examples and full config](https://nathan.gs/docs/ha-map-card/examples/) | [Markers](https://nathan.gs/docs/ha-map-card/markers/) | |
+| [Overview](https://nathan.gs/docs/ha-map-card/) | [Full config](https://nathan.gs/docs/ha-map-card/full-config/) | [Plugins](https://nathan.gs/docs/ha-map-card/plugins/) |
+| [Installation](https://nathan.gs/docs/ha-map-card/installation/) | [Card options](https://nathan.gs/docs/ha-map-card/card-options/) | [Troubleshooting](https://nathan.gs/docs/ha-map-card/troubleshooting/) |
+| [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) | [Entities](https://nathan.gs/docs/ha-map-card/entities/) | [Development](https://nathan.gs/docs/ha-map-card/development/) |
+| [Examples](https://nathan.gs/docs/ha-map-card/examples/) | [Dynamic entities](https://nathan.gs/docs/ha-map-card/dynamic-entities/) | |
+| | [Markers](https://nathan.gs/docs/ha-map-card/markers/) | |
 | | [Place pill](https://nathan.gs/docs/ha-map-card/place-pill/) | |
 | | [History](https://nathan.gs/docs/ha-map-card/history/) | |
 | | [Base map](https://nathan.gs/docs/ha-map-card/base-map/) | |

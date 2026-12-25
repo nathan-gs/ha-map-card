@@ -2,7 +2,7 @@
 title: Base map
 description: Choose the base map of custom:map-card, from Home Assistant's vector map and its style presets to raster tiles, zoom limits and non-geographic maps.
 section: Configuration
-nav_order: 11
+nav_order: 12
 ---
 # Base map
 

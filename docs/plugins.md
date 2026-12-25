@@ -2,7 +2,7 @@
 title: Plugins
 description: Extend custom:map-card with plugins. How to load one, which plugins exist, and how to write your own.
 section: More
-nav_order: 16
+nav_order: 17
 ---
 # Plugins
 

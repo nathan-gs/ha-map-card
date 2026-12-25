@@ -2,7 +2,7 @@
 title: Place pill
 description: The pill marker of custom:map-card shows a person together with the Home Assistant zone they are in, in one marker.
 section: Configuration
-nav_order: 9
+nav_order: 10
 ---
 # Place pill
 

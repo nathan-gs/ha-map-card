@@ -2,7 +2,7 @@
 title: Card options
 description: Reference for every card-level option of custom:map-card, grouped by what it controls.
 section: Configuration
-nav_order: 5
+nav_order: 6
 ---
 # Card options
 

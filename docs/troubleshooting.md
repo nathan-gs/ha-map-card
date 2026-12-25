@@ -2,7 +2,7 @@
 title: Troubleshooting
 description: Fixes for common custom:map-card problems, such as doubled history paths for a person, blocked OpenStreetMap tiles and inverted satellite imagery.
 section: More
-nav_order: 17
+nav_order: 18
 ---
 # Troubleshooting
 

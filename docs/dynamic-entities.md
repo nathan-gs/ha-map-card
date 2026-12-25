@@ -2,7 +2,7 @@
 title: Dynamic entities
 description: Match entities with wildcards and filters, show geo_location sources, and show or hide markers with conditions in custom:map-card.
 section: Configuration
-nav_order: 7
+nav_order: 8
 ---
 # Dynamic entities
 

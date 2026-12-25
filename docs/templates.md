@@ -2,7 +2,7 @@
 title: Templates
 description: Use Home Assistant templates in the URLs, icons and pictures of custom:map-card, so layers and markers change with entity state.
 section: Configuration
-nav_order: 14
+nav_order: 15
 ---
 # Templates
 
