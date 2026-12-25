@@ -40,6 +40,8 @@ export default class EntityConfig {
   historyShowDots;
   /** @type {boolean} */
   historyShowLines;
+  /** @type {number|string} pixels, or meters as "0.14 m" */
+  historyLineWidth;
   /** @type {number} */
   fixedX;
   /** @type {number} */
@@ -132,6 +134,7 @@ export default class EntityConfig {
     this.historyColorGradient = ColorGradient.fromConfig(config.history_color_gradient ?? defaults?.historyColorGradient);
     this.historyShowDots = config.history_show_dots ?? true;
     this.historyShowLines = config.history_show_lines ?? true;
+    this.historyLineWidth = config.history_line_width;
     this.fixedX = config.fixed_x;
     this.fixedY = config.fixed_y;
     this.fallbackX = config.fallback_x;

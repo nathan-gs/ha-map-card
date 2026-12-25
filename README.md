@@ -326,6 +326,7 @@ Either the name of the `entity` or:
 | `history_line_color`   | Random Color                          | Can defined as `red`, `rgb(255,0,0)`, `rgba(255,0,0,0.1)`, `#ff0000`, `var(--red-color)`      |
 | `history_color_gradient` |                                     | Time-based color gradient along the historical path (overrides `history_line_color`). Accepts a color array (oldest → newest), a `{ "HH:MM": color }` time-of-day map, or `{ mode, colors }` / `{ mode, stops }`. See [History color gradient](#history-color-gradient). |
 | `history_show_lines`   | true                                  | Show the path                                                                                 |
+| `history_line_width`   | 3                                     | Width of the path in pixels, or in meters on the map, e.g. `0.14 m`                           |
 | `history_show_dots`    | true                                  | Show little dots on the path                                                                  |
 | `fixed_x`              |                                       | Display a fixed marker, this will ignore the latitude/longitude attributes                    |
 | `fixed_y`              |                                       | Display a fixed marker, this will ignore the latitude/longitude attributes                    |
