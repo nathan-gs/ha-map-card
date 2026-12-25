@@ -31,5 +31,5 @@ window.customCards.push({
     description: 'A more powerful Map Card for Home Assistant',
     type: 'map-card',
     preview: true,
-    documentationURL: `https://github.com/nathan-gs/ha-map-card`,
+    documentationURL: `https://nathan.gs/docs/ha-map-card/`,
 });
