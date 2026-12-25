@@ -1,10 +1,11 @@
 name: Test
 
+# A change is tested once, as a pull request, before it is merged. The release
+# workflow calls this one as well, so that commits pushed straight to main are
+# tested before they are published.
 on:
-  push:
-    branches:
-      - main
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 jobs:
@@ -34,16 +35,3 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
-
-  # Temporary, to time the alternative: the same tests in Playwright's Docker image.
-  docker-timing:
-    runs-on: ubuntu-latest
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.1-noble
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - run: npm ci
-      - run: npm run build
-      - run: npm run test:e2e
