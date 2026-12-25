@@ -21,7 +21,12 @@ export default [
     }
   },
   {
-    files: ['**/*.test.js'],
+    // The browser tests and their config run in Node.
+    files: ['e2e/**/*.mjs', 'playwright.config.mjs'],
+    languageOptions: { globals: globals.node }
+  },
+  {
+    files: ['**/*.test.js', 'e2e/**/*.spec.mjs'],
     rules: {
       // Helpers inside tests don't need doc comments.
       'jsdoc/require-jsdoc': 0,

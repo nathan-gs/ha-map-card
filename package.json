@@ -6,8 +6,9 @@
   "scripts": {
     "build": "rollup -c --bundleConfigAsCjs",
     "watch": "rollup -c --watch --bundleConfigAsCjs",
-    "lint": "eslint src",
-    "test": "jest"
+    "lint": "eslint src e2e playwright.config.mjs",
+    "test": "jest",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -32,6 +33,7 @@
     "@babel/preset-env": "^7.26.0",
     "@babel/preset-modules": "^0.1.6",
     "@eslint/js": "^9.4.0",
+    "@playwright/test": "^1.66.1",
     "@rollup/plugin-commonjs": "^29.1.0",
     "@rollup/plugin-node-resolve": "^15.2.3",
     "babel-jest": "^30.5.2",

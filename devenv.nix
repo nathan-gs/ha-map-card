@@ -3,7 +3,11 @@
 {
 
   # https://devenv.sh/packages/
-  packages = [ pkgs.git pkgs.jq ];
+  packages = [ pkgs.git pkgs.jq pkgs.chromium ];
+
+  # The browser tests (npm run test:e2e) run in this Chromium: the one
+  # Playwright downloads does not start on NixOS. See playwright.config.mjs.
+  env.CHROMIUM_PATH = "${pkgs.chromium}/bin/chromium";
 
   languages.javascript.enable = true;
   languages.javascript.npm.enable = true;
@@ -58,6 +62,7 @@
     npm run build
     npm run lint
     npm run test
+    npm run test:e2e
   '';
   
 
