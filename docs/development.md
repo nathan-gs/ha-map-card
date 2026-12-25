@@ -32,7 +32,7 @@ To extend the map without changing the card, see [Developing plugins](plugins.md
 
 ## Documentation
 
-These pages are the Markdown files in the [`docs/`](https://github.com/nathan-gs/ha-map-card/tree/main/docs) folder. When you add or change an option, update its page in the same pull request.
+These pages are the Markdown files in the [`docs/`](https://github.com/nathan-gs/ha-map-card/tree/main/docs) folder, published at [nathan.gs/docs/ha-map-card](https://nathan.gs/docs/ha-map-card/). When you add or change an option, update its page in the same pull request.
 
 ## Showcase
 

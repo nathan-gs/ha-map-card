@@ -2,26 +2,28 @@
 
 `custom:map-card` is a map card for Home Assistant dashboards. It covers what the built-in map card does and adds WMS and tile layers, styled history trails, GeoJSON, plugins and more.
 
+**Documentation: [nathan.gs/docs/ha-map-card](https://nathan.gs/docs/ha-map-card/)**
+
 ![An example of the custom:map-card](ha-map-card-pm25.png)
 
 > Home Assistant has a [native map card](https://www.home-assistant.io/dashboards/map/). If you don't need advanced features like WMS layers, it may be the better choice.
 
 ## Features
 
-- **[Base map](docs/base-map.md)**: Home Assistant's OpenStreetMap vector map by default, with style presets and recoloring, or any raster tile server.
-- **[Layers](docs/layers.md)**: WMS, raster tile and vector overlays, with a layer control or one-tap buttons. Layers can follow a date or time.
-- **[Entities](docs/entities.md)**: markers showing a picture, icon, state or attribute, with [badges, accuracy circles, clustering and spreading](docs/markers.md).
-- **[Place pill](docs/place-pill.md)**: one marker that shows a person together with the zone they are in.
-- **[History](docs/history.md)**: trails for a fixed or relative range, or a date picker on the dashboard, with color gradients over time.
-- **[Dynamic entities](docs/dynamic-entities.md)**: wildcards, include and exclude filters, `geo_location` sources and visibility conditions.
-- **[GeoJSON](docs/geojson.md)**: zones, routes and encoded polylines from entities or URLs.
-- **[Templates](docs/templates.md)** in URLs, icons and pictures, and **[plugins](docs/plugins.md)** to extend the map with your own code.
+- **[Base map](https://nathan.gs/docs/ha-map-card/base-map/)**: Home Assistant's OpenStreetMap vector map by default, with style presets and recoloring, or any raster tile server.
+- **[Layers](https://nathan.gs/docs/ha-map-card/layers/)**: WMS, raster tile and vector overlays, with a layer control or one-tap buttons. Layers can follow a date or time.
+- **[Entities](https://nathan.gs/docs/ha-map-card/entities/)**: markers showing a picture, icon, state or attribute, with [badges, accuracy circles, clustering and spreading](https://nathan.gs/docs/ha-map-card/markers/).
+- **[Place pill](https://nathan.gs/docs/ha-map-card/place-pill/)**: one marker that shows a person together with the zone they are in.
+- **[History](https://nathan.gs/docs/ha-map-card/history/)**: trails for a fixed or relative range, or a date picker on the dashboard, with color gradients over time.
+- **[Dynamic entities](https://nathan.gs/docs/ha-map-card/dynamic-entities/)**: wildcards, include and exclude filters, `geo_location` sources and visibility conditions.
+- **[GeoJSON](https://nathan.gs/docs/ha-map-card/geojson/)**: zones, routes and encoded polylines from entities or URLs.
+- **[Templates](https://nathan.gs/docs/ha-map-card/templates/)** in URLs, icons and pictures, and **[plugins](https://nathan.gs/docs/ha-map-card/plugins/)** to extend the map with your own code.
 
 ## Installation
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nathan-gs&repository=ha-map-card&category=plugin)
 
-Install it through HACS with the button above, or [by hand](docs/installation.md#manual).
+Install it through HACS with the button above, or [by hand](https://nathan.gs/docs/ha-map-card/installation/#manual).
 
 ## Quick start
 
@@ -32,23 +34,23 @@ entities:
   - person.alice
 ```
 
-The [Quick start](docs/quick-start.md) builds this out with history and layers.
+The [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) builds this out with history and layers.
 
 ## Documentation
 
 | Getting started | Configuration | More |
 |-----------------|---------------|------|
-| [Overview](docs/index.md) | [Card options](docs/card-options.md) | [Plugins](docs/plugins.md) |
-| [Installation](docs/installation.md) | [Entities](docs/entities.md) | [Troubleshooting](docs/troubleshooting.md) |
-| [Quick start](docs/quick-start.md) | [Dynamic entities](docs/dynamic-entities.md) | [Development](docs/development.md) |
-| | [Markers](docs/markers.md) | |
-| | [Place pill](docs/place-pill.md) | |
-| | [History](docs/history.md) | |
-| | [Base map](docs/base-map.md) | |
-| | [Layers](docs/layers.md) | |
-| | [GeoJSON](docs/geojson.md) | |
-| | [Templates](docs/templates.md) | |
-| | [Styling](docs/styling.md) | |
+| [Overview](https://nathan.gs/docs/ha-map-card/) | [Card options](https://nathan.gs/docs/ha-map-card/card-options/) | [Plugins](https://nathan.gs/docs/ha-map-card/plugins/) |
+| [Installation](https://nathan.gs/docs/ha-map-card/installation/) | [Entities](https://nathan.gs/docs/ha-map-card/entities/) | [Troubleshooting](https://nathan.gs/docs/ha-map-card/troubleshooting/) |
+| [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) | [Dynamic entities](https://nathan.gs/docs/ha-map-card/dynamic-entities/) | [Development](https://nathan.gs/docs/ha-map-card/development/) |
+| | [Markers](https://nathan.gs/docs/ha-map-card/markers/) | |
+| | [Place pill](https://nathan.gs/docs/ha-map-card/place-pill/) | |
+| | [History](https://nathan.gs/docs/ha-map-card/history/) | |
+| | [Base map](https://nathan.gs/docs/ha-map-card/base-map/) | |
+| | [Layers](https://nathan.gs/docs/ha-map-card/layers/) | |
+| | [GeoJSON](https://nathan.gs/docs/ha-map-card/geojson/) | |
+| | [Templates](https://nathan.gs/docs/ha-map-card/templates/) | |
+| | [Styling](https://nathan.gs/docs/ha-map-card/styling/) | |
 
 ## Showcase
 
@@ -64,4 +66,4 @@ There is a gallery of examples at [nathan.gs/ha-map-card](https://nathan.gs/ha-m
 
 ## Development
 
-See [Development](docs/development.md) to build the card, and [Developing plugins](docs/plugins.md#developing-plugins) to extend it.
+See [Development](https://nathan.gs/docs/ha-map-card/development/) to build the card, and [Developing plugins](https://nathan.gs/docs/ha-map-card/plugins/#developing-plugins) to extend it.
