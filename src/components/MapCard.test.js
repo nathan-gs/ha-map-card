@@ -10,7 +10,10 @@ jest.mock('lit', () => ({
     requestUpdate() {}
     connectedCallback() {}
   },
-  html: (strings) => strings.join(''),
+  // The static template text, plus nested lists of templates (the map buttons).
+  html: (strings, ...values) => strings.reduce(
+    (markup, text, i) => markup + (Array.isArray(values[i - 1]) ? values[i - 1].join('') : '') + text
+  ),
   css: (strings) => strings.join('')
 }));
 jest.mock('../util/Logger.js');
