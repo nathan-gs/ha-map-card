@@ -1,0 +1,59 @@
+name: Sync docs
+
+# The pages in docs/ are published at https://nathan.gs/docs/ha-map-card/. When
+# they change on main, open (or update) a pull request on the website with the
+# new pages. Needs the SITE_TOKEN secret: a fine-grained token for
+# nathan-gs/nathan-gs.github.com with read and write access to "Contents" and
+# "Pull requests".
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - docs/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-sync
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    if: github.repository == 'nathan-gs/ha-map-card'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: card
+      - uses: actions/checkout@v4
+        with:
+          repository: nathan-gs/nathan-gs.github.com
+          token: ${{ secrets.SITE_TOKEN }}
+          path: site
+      - name: Generate the website pages
+        run: bash site/scripts/sync-ha-map-card-docs.sh card
+      - name: Open or update the pull request on the website
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ secrets.SITE_TOKEN }}
+          BRANCH: sync/ha-map-card-docs
+          TITLE: Sync the ha-map-card documentation
+        run: |
+          git add -A _ha_map_card_docs docs/ha-map-card
+          if git diff --cached --quiet; then
+            echo "The website is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "$TITLE"
+          # The branch only ever holds generated pages, on top of the current site.
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "$BRANCH" --title "$TITLE" \
+              --body "Generated from \`docs/\` of nathan-gs/ha-map-card at ${GITHUB_SHA}. Edit the pages there: this branch is overwritten by the next sync."
+          fi
