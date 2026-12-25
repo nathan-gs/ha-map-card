@@ -19,7 +19,16 @@ describe("EntitiesRenderService", () => {
     beforeEach(() => {
       hass = { states: {} };
       clusterGroup = {};
-      service = new EntitiesRenderService({}, {}, new FocusFollowConfig('none'), [], {}, {}, {}, false);
+      service = new EntitiesRenderService({
+        map: {},
+        hass: {},
+        focusFollowConfig: new FocusFollowConfig('none'),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+      });
       service.markerClusterGroup = clusterGroup;
       jest.spyOn(Entity.prototype, 'setup').mockImplementation(() => {});
     });
@@ -143,7 +152,7 @@ describe("EntitiesRenderService", () => {
     it('refreshes hass on every entity before updating it', async () => {
       const oldHass = { states: {} };
       const newHass = { states: { 'geo_location.strike': { state: 'new' } } };
-      const service = new EntitiesRenderService({}, oldHass, new FocusFollowConfig('none'));
+      const service = new EntitiesRenderService({ map: {}, hass: oldHass, focusFollowConfig: new FocusFollowConfig('none') });
       service.markerClusterGroup = {};
       const entities = [0, 1].map(() => ({
         hass: oldHass,
@@ -162,7 +171,7 @@ describe("EntitiesRenderService", () => {
 
     it('uses stored hass when render is called without an argument', async () => {
       const hass = { states: {} };
-      const service = new EntitiesRenderService({}, hass, new FocusFollowConfig('none'));
+      const service = new EntitiesRenderService({ map: {}, hass, focusFollowConfig: new FocusFollowConfig('none') });
       const entity = { hass: {}, update: jest.fn() };
       service.entities = [entity];
 
@@ -182,7 +191,7 @@ describe("EntitiesRenderService", () => {
         states: { [id]: { attributes: { latitude: 3, longitude: 4 } } },
       };
       const map = { distance: jest.fn().mockReturnValue(1000) };
-      const service = new EntitiesRenderService(map, oldHass, new FocusFollowConfig('none'));
+      const service = new EntitiesRenderService({ map, hass: oldHass, focusFollowConfig: new FocusFollowConfig('none') });
       const entity = new Entity(new EntityConfig({ entity: id }, {}), oldHass, map, {}, {}, {}, false);
       entity.marker = { setLatLng: jest.fn() };
       entity._lastSetLatLng = new LatLng(1, 2);
@@ -211,7 +220,16 @@ describe("EntitiesRenderService", () => {
         once: jest.fn(),
       };
       const hass = {};
-      const entitiesRenderService = new EntitiesRenderService(map, [], hass, {}, {}, {}, true);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass,
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+      });
 
       // Test data
       const testData = [
@@ -234,7 +252,16 @@ describe("EntitiesRenderService", () => {
         getBounds: jest.fn().mockReturnValue({contains: jest.fn().mockReturnValue(true)}),
       };
       const hass = {};
-      const entitiesRenderService = new EntitiesRenderService(map, [], hass, {}, {}, {}, true);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass,
+        focusFollowConfig: new FocusFollowConfig("refocus"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+      });
 
       // Test data
       const testData = [
@@ -257,7 +284,15 @@ describe("EntitiesRenderService", () => {
     };
     const focusFollow = new FocusFollowConfig("contains");
     const hass = {};
-    const entitiesRenderService = new EntitiesRenderService(map, hass, focusFollow, {}, {}, {}, true);
+    const entitiesRenderService = new EntitiesRenderService({
+      map,
+      hass,
+      focusFollowConfig: focusFollow,
+      linkedEntityService: {},
+      dateRangeManager: {},
+      historyService: {},
+      isDarkMode: true,
+    });
 
     // Test data
     const testData = [
@@ -279,7 +314,15 @@ describe("EntitiesRenderService", () => {
     };
     const focusFollow = new FocusFollowConfig("contains");
     const hass = {};
-    const entitiesRenderService = new EntitiesRenderService(map, hass, focusFollow, {}, {}, {}, true);
+    const entitiesRenderService = new EntitiesRenderService({
+      map,
+      hass,
+      focusFollowConfig: focusFollow,
+      linkedEntityService: {},
+      dateRangeManager: {},
+      historyService: {},
+      isDarkMode: true,
+    });
 
     // Test data
     const testData = [
@@ -302,7 +345,15 @@ describe("EntitiesRenderService", () => {
     };
     const focusFollow = new FocusFollowConfig("contains");
     const hass = {};
-    const entitiesRenderService = new EntitiesRenderService(map, hass, focusFollow, {}, {}, {}, true);
+    const entitiesRenderService = new EntitiesRenderService({
+      map,
+      hass,
+      focusFollowConfig: focusFollow,
+      linkedEntityService: {},
+      dateRangeManager: {},
+      historyService: {},
+      isDarkMode: true,
+    });
 
     // Test data
     const testData = [
@@ -325,7 +376,15 @@ describe("EntitiesRenderService", () => {
     };
     const focusFollow = new FocusFollowConfig("refocus");
     const hass = {};
-    const entitiesRenderService = new EntitiesRenderService(map, hass, focusFollow, {}, {}, {}, true);
+    const entitiesRenderService = new EntitiesRenderService({
+      map,
+      hass,
+      focusFollowConfig: focusFollow,
+      linkedEntityService: {},
+      dateRangeManager: {},
+      historyService: {},
+      isDarkMode: true,
+    });
 
     // Test data
     const testData = [
@@ -365,7 +424,17 @@ describe("EntitiesRenderService", () => {
     it("registers pause/resume listeners when focus_follow is set and pause is configured", () => {
       const { map } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
 
       entitiesRenderService.setup();
 
@@ -380,7 +449,17 @@ describe("EntitiesRenderService", () => {
     it("does not register listeners when focus_follow is none", () => {
       const { map } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("none", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
 
       entitiesRenderService.setup();
 
@@ -390,7 +469,17 @@ describe("EntitiesRenderService", () => {
     it("does not register listeners when no pause is configured", () => {
       const { map } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus");
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
 
       entitiesRenderService.setup();
 
@@ -400,7 +489,17 @@ describe("EntitiesRenderService", () => {
     it("skips fitBounds while follow is paused", () => {
       const { map } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
 
       const testData = [
         [1.1, 2.1],
@@ -417,7 +516,17 @@ describe("EntitiesRenderService", () => {
     it("re-fits the view immediately once the pause timeout elapses, without waiting for an entity update", () => {
       const { map, handlers } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
       entitiesRenderService.entities = testDataToMarker([
         [1.1, 2.1],
@@ -437,7 +546,17 @@ describe("EntitiesRenderService", () => {
     it("pauses on drag start and resumes after the configured timeout on drag end", () => {
       const { map, handlers } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
 
       handlers.dragstart();
@@ -453,7 +572,17 @@ describe("EntitiesRenderService", () => {
     it("extends the pause if interaction happens again before the timeout elapses", () => {
       const { map, handlers } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
 
       handlers.dragstart();
@@ -473,7 +602,17 @@ describe("EntitiesRenderService", () => {
     it("ignores interaction events fired by its own auto-fit", () => {
       const { map, handlers } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
 
       entitiesRenderService._isAutoFitting = true;
@@ -485,7 +624,17 @@ describe("EntitiesRenderService", () => {
     it("clears the pending resume timer on cleanup", () => {
       const { map, handlers } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
 
       handlers.dragstart();
@@ -499,7 +648,17 @@ describe("EntitiesRenderService", () => {
     it("removes the pause/resume listeners on cleanup", () => {
       const { map } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
 
       entitiesRenderService.cleanup();
@@ -515,7 +674,17 @@ describe("EntitiesRenderService", () => {
     it("does not treat its own animated auto-fit as a user interaction until the animation settles", () => {
       const { map, handlers, onceHandlers } = createMapWithListeners();
       const focusFollow = new FocusFollowConfig("refocus", 5);
-      const entitiesRenderService = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, true, false);
+      const entitiesRenderService = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: true,
+        clusterMarkers: false,
+      });
       entitiesRenderService.setup();
       entitiesRenderService.entities = testDataToMarker([
         [1.1, 2.1],
@@ -547,7 +716,16 @@ describe("EntitiesRenderService", () => {
     it("includes history trace points in fit bounds when focus_include_history is enabled (#135)", () => {
       const map = { fitBounds: jest.fn(), once: jest.fn() };
       const focusFollow = new FocusFollowConfig("refocus", 0, true);
-      const service = new EntitiesRenderService(map, {}, focusFollow, [], {}, {}, {}, false);
+      const service = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+      });
       service.entities = [{
         latLng: new LatLng(10, 20),
         config: { focusOnFit: true },
@@ -578,7 +756,18 @@ describe("EntitiesRenderService", () => {
         distance: jest.fn((a, b) => (b.lat === 50 ? 999999 : 500)),
       };
       const focusFollow = new FocusFollowConfig("zoom", 0, false, 1000);
-      const service = new EntitiesRenderService(map, { states: {} }, focusFollow, [], {}, {}, {}, false, false, { x: 10, y: 20 });
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: { x: 10, y: 20 },
+      });
       service.entities = [
         { latLng: new LatLng(10.01, 20.02), config: { focusOnFit: true } },
         { latLng: new LatLng(50, 50), config: { focusOnFit: true } }, // outside focus_radius
@@ -598,10 +787,18 @@ describe("EntitiesRenderService", () => {
   describe("setInitialView zoom cap (#271)", () => {
     it("passes maxZoom to fitBounds when zoom is explicitly configured", () => {
       const map = { fitBounds: jest.fn(), once: jest.fn() };
-      const service = new EntitiesRenderService(
-        map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false,
-        { zoom: 12, hasExplicitZoom: true }
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: { zoom: 12, hasExplicitZoom: true },
+      });
       service.entities = testDataToMarker([[51.5, 4.5]]);
 
       service.setInitialView();
@@ -611,10 +808,18 @@ describe("EntitiesRenderService", () => {
 
     it("caps single-point bounds at default zoom when zoom is not explicitly configured", () => {
       const map = { fitBounds: jest.fn(), once: jest.fn() };
-      const service = new EntitiesRenderService(
-        map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false,
-        { zoom: 12, hasExplicitZoom: false }
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: { zoom: 12, hasExplicitZoom: false },
+      });
       service.entities = testDataToMarker([[51.5, 4.5]]);
 
       service.setInitialView();
@@ -624,10 +829,18 @@ describe("EntitiesRenderService", () => {
 
     it("does not cap multi-point fitBounds when zoom is not explicitly configured", () => {
       const map = { fitBounds: jest.fn(), once: jest.fn() };
-      const service = new EntitiesRenderService(
-        map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false,
-        { zoom: 12, hasExplicitZoom: false }
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: { zoom: 12, hasExplicitZoom: false },
+      });
       service.entities = testDataToMarker([[51.5, 4.5], [51.6, 4.6]]);
 
       service.setInitialView();
@@ -647,9 +860,17 @@ describe("EntitiesRenderService", () => {
       const map = { addLayer: jest.fn(), on: jest.fn(), off: jest.fn() };
       const setupSpy = jest.spyOn(Entity.prototype, "setup").mockImplementation(() => {});
       const entityCfg = new EntityConfig({ entity: "person.alice" }, {});
-      const service = new EntitiesRenderService(
-        map, { states: {} }, new FocusFollowConfig("none"), [entityCfg], {}, {}, {}, false, true
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [entityCfg],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: true,
+      });
 
       service.setup();
 
@@ -668,9 +889,17 @@ describe("EntitiesRenderService", () => {
       const map = { addLayer: jest.fn(), on: jest.fn(), off: jest.fn() };
       const setupSpy = jest.spyOn(Entity.prototype, "setup").mockImplementation(() => {});
       const entityCfg = new EntityConfig({ entity: "person.alice" }, {});
-      const service = new EntitiesRenderService(
-        map, { states: {} }, new FocusFollowConfig("none"), [entityCfg], {}, {}, {}, false, false
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [entityCfg],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
 
       service.setup();
 
@@ -691,9 +920,17 @@ describe("EntitiesRenderService", () => {
         removeLayer: jest.fn((layer) => mapLayers.delete(layer)),
         hasLayer: jest.fn((layer) => mapLayers.has(layer)),
       };
-      const service = new EntitiesRenderService(
-        map, { states: {} }, new FocusFollowConfig("none"), [], {}, {}, {}, false, false
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       service.entities = [{ marker: markerA }, { marker: markerB }, { marker: null }];
 
       // Enable clustering
@@ -729,9 +966,17 @@ describe("EntitiesRenderService", () => {
       const warnSpy = jest.spyOn(HaMapUtilities, "renderWarningOnMap").mockImplementation(() => {});
       const errSpy = jest.spyOn(Logger, "error").mockImplementation(() => {});
       const entityCfg = new EntityConfig({ entity: "person.gone", ignore_if_unavailable: true }, {});
-      const service = new EntitiesRenderService(
-        {}, { states: {} }, new FocusFollowConfig("none"), [entityCfg], {}, {}, {}, false, false
-      );
+      const service = new EntitiesRenderService({
+        map: {},
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [entityCfg],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
 
       service.setup();
 
@@ -744,9 +989,17 @@ describe("EntitiesRenderService", () => {
       const errSpy = jest.spyOn(Logger, "error").mockImplementation(() => {});
       const failing = { id: "person.bad", update: jest.fn(() => { throw new Error("boom"); }) };
       const healthy = { id: "person.good", update: jest.fn() };
-      const service = new EntitiesRenderService(
-        {}, { states: {} }, new FocusFollowConfig("none"), [], {}, {}, {}, false, false
-      );
+      const service = new EntitiesRenderService({
+        map: {},
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       service.entities = [failing, healthy];
 
       await service.render({ states: { updated: true } });
@@ -775,9 +1028,17 @@ describe("EntitiesRenderService", () => {
         once: jest.fn(),
       };
       const focusFollow = new FocusFollowConfig("contains", 5);
-      const service = new EntitiesRenderService(
-        map, { states: {} }, focusFollow, [], {}, {}, {}, false, false
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: focusFollow,
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       const updateSpy = jest.spyOn(service, "updateInitialView").mockImplementation(() => {});
 
       service.setup();
@@ -831,7 +1092,17 @@ describe("EntitiesRenderService", () => {
         removeLayer: jest.fn(),
         hasLayer: jest.fn(() => true),
       };
-      const service = new EntitiesRenderService(map, {}, new FocusFollowConfig("none"), [], {}, {}, {}, false, false);
+      const service = new EntitiesRenderService({
+        map,
+        hass: {},
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       const marker = { addTo: jest.fn() };
       const entity = { marker, _clusterGroup: null };
       service.entities = [entity];
@@ -852,7 +1123,17 @@ describe("EntitiesRenderService", () => {
     it("catches rejected promises from async entity.update() without unhandled rejection", async () => {
       const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
       try {
-        const service = new EntitiesRenderService({}, { states: {} }, new FocusFollowConfig("none"), [], {}, {}, {}, false, false);
+        const service = new EntitiesRenderService({
+          map: {},
+          hass: { states: {} },
+          focusFollowConfig: new FocusFollowConfig("none"),
+          entityConfigs: [],
+          linkedEntityService: {},
+          dateRangeManager: {},
+          historyService: {},
+          isDarkMode: false,
+          clusterMarkers: false,
+        });
         service.entities = [
           { id: "person.bad", update: jest.fn(() => Promise.reject(new Error("async boom"))) },
         ];
@@ -869,10 +1150,21 @@ describe("EntitiesRenderService", () => {
 
     it("falls back to focusCenter x/y when focusCenter.entity has no coordinates", () => {
       const hass = { states: { "person.noloc": { attributes: {} } } };
-      const service = new EntitiesRenderService({}, hass, new FocusFollowConfig("none"), [], {}, {}, {}, false, false, {
-        entity: "person.noloc",
-        x: 51.05,
-        y: 3.72,
+      const service = new EntitiesRenderService({
+        map: {},
+        hass,
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: {
+          entity: "person.noloc",
+          x: 51.05,
+          y: 3.72,
+        },
       });
 
       expect(service._resolveFocusCenter()).toEqual([51.05, 3.72]);
@@ -880,7 +1172,17 @@ describe("EntitiesRenderService", () => {
 
     it("skips redundant updateInitialView() calls in render() when no tracked entity moved", async () => {
       const map = { fitBounds: jest.fn(), once: jest.fn() };
-      const service = new EntitiesRenderService(map, { states: {} }, new FocusFollowConfig("refocus"), [], {}, {}, {}, false, false);
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("refocus"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       const ent = {
         id: "person.a",
         config: { focusOnFit: true },
@@ -904,12 +1206,17 @@ describe("EntitiesRenderService", () => {
 
     it("detects history changes in _computeFollowViewKey even when entry count is unchanged", async () => {
       const map = { fitBounds: jest.fn(), once: jest.fn() };
-      const service = new EntitiesRenderService(
+      const service = new EntitiesRenderService({
         map,
-        { states: {} },
-        new FocusFollowConfig("refocus", 0, true),
-        [], {}, {}, {}, false, false
-      );
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("refocus", 0, true),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       const ent = {
         id: "person.a",
         config: { focusOnFit: true },
@@ -946,12 +1253,17 @@ describe("EntitiesRenderService", () => {
         fitBounds: jest.fn(),
         once: jest.fn((ev, cb) => { if (ev === "moveend") cb(); }),
       };
-      const service = new EntitiesRenderService(
+      const service = new EntitiesRenderService({
         map,
-        { states: {} },
-        new FocusFollowConfig("refocus", 5),
-        [], {}, {}, {}, false, false
-      );
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("refocus", 5),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
       const ent = {
         id: "person.a",
         config: { focusOnFit: true },
@@ -995,9 +1307,17 @@ describe("EntitiesRenderService", () => {
         once: jest.fn((ev, cb) => { if (ev === "moveend") moveEndCb = cb; }),
         off: jest.fn(),
       };
-      const service = new EntitiesRenderService(
-        map, { states: {} }, new FocusFollowConfig("refocus", 5), [], {}, {}, {}, false, false
-      );
+      const service = new EntitiesRenderService({
+        map,
+        hass: { states: {} },
+        focusFollowConfig: new FocusFollowConfig("refocus", 5),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+      });
 
       let insideFlag = false;
       service.runAutoFit(() => {
@@ -1031,20 +1351,20 @@ describe("EntitiesRenderService", () => {
         new GeoLocationSourceConfig({ source: "blitzortung", display: "icon", color: "yellow", size: 16 }),
       ];
 
-      const service = new EntitiesRenderService(
-        mockMap,
-        initialHass,
-        new FocusFollowConfig("none"),
-        [staticCfg],
-        {},
-        {},
-        {},
-        false,
-        false,
-        null,
-        sources,
-        { historyStart: null, historyEnd: "now" }
-      );
+      const service = new EntitiesRenderService({
+        map: mockMap,
+        hass: initialHass,
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [staticCfg],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: null,
+        geoLocationSources: sources,
+        entityDefaults: { historyStart: null, historyEnd: "now" },
+      });
       service._createEntity = jest.fn((cfg) => {
         createdIds.push(cfg.id);
         return {
@@ -1104,20 +1424,20 @@ describe("EntitiesRenderService", () => {
       const overrideCfg = new EntityConfig({ entity: "geo_location.strike_1", color: "red" }, { historyStart: null, historyEnd: "now" });
       const sources = [new GeoLocationSourceConfig("all")];
 
-      const service = new EntitiesRenderService(
-        mockMap,
+      const service = new EntitiesRenderService({
+        map: mockMap,
         hass,
-        new FocusFollowConfig("none"),
-        [overrideCfg],
-        {},
-        {},
-        {},
-        false,
-        false,
-        null,
-        sources,
-        { historyStart: null, historyEnd: "now" }
-      );
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [overrideCfg],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: null,
+        geoLocationSources: sources,
+        entityDefaults: { historyStart: null, historyEnd: "now" },
+      });
       service._createEntity = jest.fn((cfg) => ({
         id: cfg.id,
         config: cfg,
@@ -1160,21 +1480,21 @@ describe("EntitiesRenderService", () => {
         }
       );
 
-      const service = new EntitiesRenderService(
-        mockMap,
-        initialHass,
-        new FocusFollowConfig("none"),
-        [explicitAlice],
-        {},
-        {},
-        {},
-        false,
-        false,
-        null,
-        [],
-        { historyStart: null, historyEnd: "now" },
-        filter
-      );
+      const service = new EntitiesRenderService({
+        map: mockMap,
+        hass: initialHass,
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [explicitAlice],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: null,
+        geoLocationSources: [],
+        entityDefaults: { historyStart: null, historyEnd: "now" },
+        entityFilter: filter,
+      });
       service._createEntity = jest.fn((cfg) => ({
         id: cfg.id,
         config: cfg,
@@ -1234,21 +1554,21 @@ describe("EntitiesRenderService", () => {
       };
       const sources = [new GeoLocationSourceConfig({ source: "blitzortung", color: "yellow" })];
       const filter = new EntityFilterConfig({ include: ["geo_location.*", { entity: "person.*", color: "blue" }] });
-      const service = new EntitiesRenderService(
-        mockMap,
+      const service = new EntitiesRenderService({
+        map: mockMap,
         hass,
-        new FocusFollowConfig("none"),
-        [],
-        {},
-        {},
-        {},
-        false,
-        false,
-        null,
-        sources,
-        { historyStart: null, historyEnd: "now" },
-        filter
-      );
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: null,
+        geoLocationSources: sources,
+        entityDefaults: { historyStart: null, historyEnd: "now" },
+        entityFilter: filter,
+      });
       service._createEntity = jest.fn((cfg) => ({
         id: cfg.id,
         config: cfg,
@@ -1286,22 +1606,22 @@ describe("EntitiesRenderService", () => {
       // Card-level condition: hide entities that are at "home"
       const cardConditions = [{ condition: "state", state_not: "home" }];
 
-      const service = new EntitiesRenderService(
-        mockMap,
-        initialHass,
-        new FocusFollowConfig("none"),
-        configs,
-        {},
-        {},
-        {},
-        false,
-        false,
-        null,
-        [],
-        { historyStart: null, historyEnd: "now" },
-        null,
-        cardConditions
-      );
+      const service = new EntitiesRenderService({
+        map: mockMap,
+        hass: initialHass,
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: configs,
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: null,
+        geoLocationSources: [],
+        entityDefaults: { historyStart: null, historyEnd: "now" },
+        entityFilter: null,
+        conditions: cardConditions,
+      });
       service._createEntity = jest.fn((cfg) => ({
         id: cfg.id,
         config: cfg,
@@ -1364,22 +1684,22 @@ describe("EntitiesRenderService", () => {
           },
         ],
       });
-      const service = new EntitiesRenderService(
-        mockMap,
-        initialHass,
-        new FocusFollowConfig("none"),
-        [],
-        {},
-        {},
-        {},
-        false,
-        false,
-        null,
-        sources,
-        { historyStart: null, historyEnd: "now" },
-        filter,
-        []
-      );
+      const service = new EntitiesRenderService({
+        map: mockMap,
+        hass: initialHass,
+        focusFollowConfig: new FocusFollowConfig("none"),
+        entityConfigs: [],
+        linkedEntityService: {},
+        dateRangeManager: {},
+        historyService: {},
+        isDarkMode: false,
+        clusterMarkers: false,
+        focusCenter: null,
+        geoLocationSources: sources,
+        entityDefaults: { historyStart: null, historyEnd: "now" },
+        entityFilter: filter,
+        conditions: [],
+      });
       service._createEntity = jest.fn((cfg) => ({
         id: cfg.id,
         config: cfg,
@@ -1418,17 +1738,17 @@ describe("EntitiesRenderService", () => {
           entity: "person.alice",
           conditions: [{ condition: "screen", media_query: "(min-width: 800px)" }],
         }, { historyStart: null, historyEnd: "now" });
-        const service = new EntitiesRenderService(
-          mockMap,
-          { states: { "person.alice": { state: "home", attributes: { latitude: 51, longitude: 3 } } } },
-          new FocusFollowConfig("none"),
-          [cfg],
-          {},
-          {},
-          {},
-          false,
-          false
-        );
+        const service = new EntitiesRenderService({
+          map: mockMap,
+          hass: { states: { "person.alice": { state: "home", attributes: { latitude: 51, longitude: 3 } } } },
+          focusFollowConfig: new FocusFollowConfig("none"),
+          entityConfigs: [cfg],
+          linkedEntityService: {},
+          dateRangeManager: {},
+          historyService: {},
+          isDarkMode: false,
+          clusterMarkers: false,
+        });
         service._createEntity = jest.fn((c) => ({
           id: c.id,
           config: c,

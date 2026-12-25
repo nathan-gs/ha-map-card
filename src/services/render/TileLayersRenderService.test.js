@@ -29,7 +29,15 @@ describe("TileLayersRenderService", () => {
       const plain = new TileLayerConfig("https://plain.example/{z}/{x}/{y}.png", {}, null, null, "Plain", true);
       const clouds = new WmsLayerConfig("https://clouds.example/wms", {}, null, null, null, true, true);
 
-      const service = new TileLayersRenderService(map, [satellite, plain], [clouds], urlResolver, {}, {}, false);
+      const service = new TileLayersRenderService({
+        map,
+        tileLayersConfig: [satellite, plain],
+        wmsLayersConfig: [clouds],
+        urlResolver,
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: false,
+      });
       await service.setup();
 
       expect(service.layerButtons.map((b) => [b.label, b.icon])).toEqual([
@@ -48,7 +56,15 @@ describe("TileLayersRenderService", () => {
         addLayer: jest.fn((l) => shown.add(l)),
         removeLayer: jest.fn((l) => shown.delete(l)),
       };
-      const service = new TileLayersRenderService(map, [], [], null, {}, {}, false);
+      const service = new TileLayersRenderService({
+        map,
+        tileLayersConfig: [],
+        wmsLayersConfig: [],
+        urlResolver: null,
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: false,
+      });
 
       service.toggleLayer(layer);
       expect(map.addLayer).toHaveBeenCalledWith(layer);
@@ -70,7 +86,15 @@ describe("TileLayersRenderService", () => {
       const tileCfg = new TileLayerConfig("https://rain.example/{z}/{x}/{y}.png", {}, null, null, "Rain", true);
       const wmsCfg = new WmsLayerConfig("https://clouds.example/wms", {}, null, null, "Clouds", false);
 
-      const service = new TileLayersRenderService(map, [tileCfg], [wmsCfg], urlResolver, {}, {}, false);
+      const service = new TileLayersRenderService({
+        map,
+        tileLayersConfig: [tileCfg],
+        wmsLayersConfig: [wmsCfg],
+        urlResolver,
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: false,
+      });
       await service.setup();
 
       expect(map.addLayer).toHaveBeenCalledTimes(1); // Rain added, Clouds hidden initially
@@ -87,7 +111,15 @@ describe("TileLayersRenderService", () => {
       const urlResolver = { resolveUrl: (u) => u, registerLayer: jest.fn() };
       const tileCfg = new TileLayerConfig("https://rain.example/{z}/{x}/{y}.png", {});
 
-      const service = new TileLayersRenderService(map, [tileCfg], [], urlResolver, {}, {}, false);
+      const service = new TileLayersRenderService({
+        map,
+        tileLayersConfig: [tileCfg],
+        wmsLayersConfig: [],
+        urlResolver,
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: false,
+      });
       await service.setup();
 
       expect(layersSpy).not.toHaveBeenCalled();
@@ -107,17 +139,17 @@ describe("TileLayersRenderService", () => {
       const vecVisible = new VectorLayerConfig({ style: "https://styles.example.com/transit.json", name: "Transit", visible: true });
       const vecHidden = new VectorLayerConfig({ style: "ha", name: "HA Vector", visible: false });
 
-      const service = new TileLayersRenderService(
+      const service = new TileLayersRenderService({
         map,
-        [tileCfg],
-        [wmsCfg],
+        tileLayersConfig: [tileCfg],
+        wmsLayersConfig: [wmsCfg],
         urlResolver,
-        {},
-        {},
-        false,
-        [vecVisible, vecHidden],
-        false
-      );
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: false,
+        vectorLayersConfig: [vecVisible, vecHidden],
+        darkMode: false,
+      });
       await service.setup();
 
       // Rain + Transit added immediately; Clouds + HA Vector hidden initially
@@ -150,18 +182,18 @@ describe("TileLayersRenderService", () => {
       const wmsCfg = new WmsLayerConfig("https://clouds.example/wms", {});
       const vecCfg = new VectorLayerConfig("ha");
 
-      const service = new TileLayersRenderService(
+      const service = new TileLayersRenderService({
         map,
-        [tileCfg],
-        [wmsCfg],
+        tileLayersConfig: [tileCfg],
+        wmsLayersConfig: [wmsCfg],
         urlResolver,
-        {},
-        {},
-        true,
-        [vecCfg],
-        false,
-        hass
-      );
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: true,
+        vectorLayersConfig: [vecCfg],
+        darkMode: false,
+        hass,
+      });
       await service.setup();
 
       const [, overlays] = L.control.layers.mock.calls[0];
@@ -180,19 +212,19 @@ describe("TileLayersRenderService", () => {
       const urlResolver = { resolveUrl: (u) => u, registerLayer: jest.fn() };
       const tileCfg = new TileLayerConfig("https://rain.example/{z}/{x}/{y}.png", {}, null, null, "Rain");
 
-      const service = new TileLayersRenderService(
+      const service = new TileLayersRenderService({
         map,
-        [tileCfg],
-        [],
+        tileLayersConfig: [tileCfg],
+        wmsLayersConfig: [],
         urlResolver,
-        {},
-        {},
-        false,
-        [],
-        false,
-        null,
-        true
-      );
+        linkedEntityService: {},
+        dateRangeManager: {},
+        layerControl: false,
+        vectorLayersConfig: [],
+        darkMode: false,
+        hass: null,
+        isRtl: true,
+      });
       await service.setup();
 
       expect(L.control.layers).toHaveBeenCalledWith(null, expect.any(Object), { position: "topleft" });

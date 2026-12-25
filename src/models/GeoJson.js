@@ -2,6 +2,7 @@ import L from "leaflet";
 import Logger from "../util/Logger.js";
 import GeoJsonConfig from "../configs/GeoJsonConfig.js";
 import { decodePolylineToGeoJson } from "../util/PolylineDecoder.js";
+import { styleOptions, STYLE_PROPERTIES } from "../util/SimpleStyle.js";
 /** @typedef {import('./Entity').default} Entity */
 
 export default class GeoJson {
@@ -145,7 +146,7 @@ export default class GeoJson {
    * @param {object} geoJsonData 
    */
   _renderGeoJson(geoJsonData) {
-    const style = {
+    const defaults = {
       color: this.config.color,
       weight: this.config.weight,
       opacity: this.config.opacity,
@@ -153,15 +154,7 @@ export default class GeoJson {
     };
 
     this.geoJsonLayer = L.geoJSON(geoJsonData, {
-      style: () => style,
-      pointToLayer: (feature, latlng) => {
-        // For point features, create a circle marker with the configured style
-        return L.circleMarker(latlng, {
-          radius: 6,
-          ...style,
-          fillOpacity: 0.8
-        });
-      },
+      ...styleOptions(defaults),
       onEachFeature: (feature, layer) => {
         // Add tooltip if feature has properties
         if (feature.properties) {
@@ -196,7 +189,7 @@ export default class GeoJson {
       .replace(/'/g, '&#39;');
     // Create a simple tooltip from properties
     const entries = Object.entries(properties)
-      .filter(([, value]) => value !== null && value !== undefined)
+      .filter(([key, value]) => value !== null && value !== undefined && !STYLE_PROPERTIES.has(key))
       .map(([key, value]) => `${escapeHtml(key)}: ${escapeHtml(value)}`)
       .slice(0, 5); // Limit to first 5 properties
 

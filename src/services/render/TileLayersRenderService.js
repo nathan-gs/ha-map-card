@@ -39,7 +39,33 @@ export default class TileLayersService {
    */
   layerButtons = [];
 
-  constructor(map, tileLayersConfig, wmsLayersConfig, urlResolver, linkedEntityService, dateRangeManager, layerControl = false, vectorLayersConfig = [], darkMode = false, hass = null, isRtl = false) {
+  /**
+   * @param {object} [options]
+   * @param {L.Map} [options.map] Leaflet map the layers are added to
+   * @param {[TileLayerConfig]} [options.tileLayersConfig]
+   * @param {[WmsLayerConfig]} [options.wmsLayersConfig]
+   * @param {import("../../services/HaUrlResolveService").default} [options.urlResolver]
+   * @param {import("../../services/HaLinkedEntityService").default} [options.linkedEntityService]
+   * @param {import("../../services/HaDateRangeService").default} [options.dateRangeManager]
+   * @param {boolean} [options.layerControl] Also list unnamed layers in the layer control, under a generated label
+   * @param {[VectorLayerConfig]} [options.vectorLayersConfig]
+   * @param {boolean} [options.darkMode]
+   * @param {object|null} [options.hass] Home Assistant object
+   * @param {boolean} [options.isRtl] Put the layer control on the left
+   */
+  constructor({
+    map,
+    tileLayersConfig,
+    wmsLayersConfig,
+    urlResolver,
+    linkedEntityService,
+    dateRangeManager,
+    layerControl = false,
+    vectorLayersConfig = [],
+    darkMode = false,
+    hass = null,
+    isRtl = false,
+  } = {}) {
     this.map = map;
     this.tileLayersConfig = tileLayersConfig;
     this.wmsLayersConfig = wmsLayersConfig;

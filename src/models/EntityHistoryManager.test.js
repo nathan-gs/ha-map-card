@@ -19,7 +19,7 @@ describe('EntityHistoryManager', () => {
 
   beforeEach(() => {
     const entityConfig = { id: 'testEntity', hasHistory: true, usingDateRangeManager: true, historyStart: new Date(), historyEnd: new Date(), historyLineColor: 'blue', gradualOpacity: 0.5, historyShowDots: true, historyShowLines: true }
-    const map = { addLayer: jest.fn() };
+    const map = { addLayer: jest.fn(), getCenter: () => ({ lat: 0 }), getZoom: () => 20 };
     const hass = { states: { 'testEntity': { attributes: { friendly_name: 'Test Entity' } } } };
     const mockHistoryService = new HaHistoryService();
     const mockDateRangeManager = new HaDateRangeService();
@@ -167,10 +167,26 @@ describe('EntityHistoryManager', () => {
     });
   });
 
+  describe('lineWeight', () => {
+    // At the equator and zoom 20 a pixel is 0.1493 m
+    it('should default to 3 px and pass through a width in pixels', () => {
+      expect(entityHistoryManager.lineWeight()).toBe(3);
+      entity.config.historyLineWidth = 5;
+      expect(entityHistoryManager.lineWeight()).toBe(5);
+    });
+
+    it('should convert a width in meters to pixels at the current zoom', () => {
+      entity.config.historyLineWidth = '1.5 m';
+      expect(entityHistoryManager.lineWeight()).toBeCloseTo(10.05, 2);
+      entity.config.historyLineWidth = '0.01m';
+      expect(entityHistoryManager.lineWeight()).toBe(1);
+    });
+  });
+
   describe('update', () => {
     it('should update markers if history exists', () => {
       entityHistoryManager.historyLayerGroup.clearLayers = jest.fn();
-      entityHistoryManager.history = { update: jest.fn(() => [[{ addTo: jest.fn() }]])};
+      entityHistoryManager.history = { setWeight: jest.fn(), update: jest.fn(() => [[{ addTo: jest.fn() }]])};
       entityHistoryManager.update();
       expect(entityHistoryManager.history.update).toHaveBeenCalled();
     });

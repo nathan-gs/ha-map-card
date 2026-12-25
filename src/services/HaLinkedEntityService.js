@@ -9,10 +9,9 @@ export default class HaLinkedEntityService {
   connections = {};
   listeners = {};
   
-  constructor(hass, entity, suffix = 'hours ago') {
+  constructor(hass) {
     // Store ref to HASS
     this.hass = hass;
-    suffix;
   }
 
   // Don't wait, we'll fire events when ready
@@ -76,8 +75,7 @@ export default class HaLinkedEntityService {
   disconnect() {
     this.listeners = {};
     // Unsub
-    for (let [k, conn] of Object.entries(this.connections)) {
-      k
+    for (const conn of Object.values(this.connections)) {
       conn?.then?.(unsub => unsub?.()).catch?.(() => {});
     }
 

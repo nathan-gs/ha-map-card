@@ -161,6 +161,18 @@ export default class EntityHistoryManager {
 
   
 
+  /** @returns {number} line width in pixels, from a width in pixels or meters ("0.14 m") */
+  lineWeight() {
+    const width = this.entity.config.historyLineWidth;
+    const meters = parseFloat(String(width).match(/^\s*([\d.]+)\s*m\s*$/)?.[1]);
+    if (meters > 0) {
+      const map = this.entity.map;
+      const metersPerPixel = 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / 2 ** (map.getZoom() + 8);
+      return Math.max(1, meters / metersPerPixel);
+    }
+    return Number(width) || 3;
+  }
+
   update() {
     if(!this.hasHistory || !this.historyLayerGroup) {
       return;
@@ -169,6 +181,7 @@ export default class EntityHistoryManager {
       this.entity.map.once("zoomend", this.update, this);
       return;
     }
+    this.history?.setWeight(this.lineWeight());
     this.history?.update().flat().forEach((marker) => {
       marker.addTo(this.historyLayerGroup);
     });
