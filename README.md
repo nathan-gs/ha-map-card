@@ -43,7 +43,7 @@ The [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) builds this o
 | [Overview](https://nathan.gs/docs/ha-map-card/) | [Card options](https://nathan.gs/docs/ha-map-card/card-options/) | [Plugins](https://nathan.gs/docs/ha-map-card/plugins/) |
 | [Installation](https://nathan.gs/docs/ha-map-card/installation/) | [Entities](https://nathan.gs/docs/ha-map-card/entities/) | [Troubleshooting](https://nathan.gs/docs/ha-map-card/troubleshooting/) |
 | [Quick start](https://nathan.gs/docs/ha-map-card/quick-start/) | [Dynamic entities](https://nathan.gs/docs/ha-map-card/dynamic-entities/) | [Development](https://nathan.gs/docs/ha-map-card/development/) |
-| | [Markers](https://nathan.gs/docs/ha-map-card/markers/) | |
+| [Examples and full config](https://nathan.gs/docs/ha-map-card/examples/) | [Markers](https://nathan.gs/docs/ha-map-card/markers/) | |
 | | [Place pill](https://nathan.gs/docs/ha-map-card/place-pill/) | |
 | | [History](https://nathan.gs/docs/ha-map-card/history/) | |
 | | [Base map](https://nathan.gs/docs/ha-map-card/base-map/) | |

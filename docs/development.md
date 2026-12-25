@@ -2,7 +2,7 @@
 title: Development
 description: Build custom:map-card from source, run its tests, and contribute code, documentation or a showcase example.
 section: More
-nav_order: 17
+nav_order: 18
 ---
 # Development
 

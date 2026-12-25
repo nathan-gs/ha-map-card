@@ -82,6 +82,7 @@ See [Layers](layers.md) for WMS, tile and vector overlays.
 
 ## More examples
 
+- [Examples and full config](examples.md) collects complete YAML setups and every supported option on one page.
 - The [showcase gallery](https://nathan.gs/ha-map-card/) has examples contributed by users.
 - [Map Card, a new leaflet based map with WMS and other advanced features](https://nathan.gs/2024/01/06/ha-map-card-a-new-and-alternative-leaflet-based-map/) walks through measuring PM2.5 air quality around a home.
 - [Map Card, displaying Weather and Other Tile Layers](https://nathan.gs/2024/02/25/ha-map-card-displaying-weather-and-other-tilelayers/)
