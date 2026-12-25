@@ -27,6 +27,7 @@ export default class EntityHistory {
   _dotsByEntry = new WeakMap();
   showDots = true;
   showLines = true;
+  weight = 3;
   needRerender = false;
   /** @type {string|undefined} */
   timeZone;
@@ -63,6 +64,15 @@ export default class EntityHistory {
     this.entries.splice(low, 0, entry);
     this.needRerender = true;
   };
+
+  /** @param {number} weight line width in pixels */
+  setWeight(weight) {
+    if (weight === this.weight) {
+      return;
+    }
+    this.weight = weight;
+    this.lines.forEach((line) => line.setStyle({ weight }));
+  }
 
   /**
    * Updates existing layers in place.
@@ -137,6 +147,7 @@ export default class EntityHistory {
           this.lines[step] = L.polyline(points, {
             color: c,
             opacity: o,
+            weight: this.weight,
             interactive: false,
             // Round caps from adjacent segments stack on the shared vertex
             // and make joints darker than the segments (#164).

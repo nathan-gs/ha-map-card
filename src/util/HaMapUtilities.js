@@ -8,16 +8,16 @@ export default class HaMapUtilities {
 
   static convertToAbsoluteDate(inputStr) {  
     // Check if the input string is a relative timestamp  
-    var relativeTimePattern = /^\d+\s+(second|minute|hour|day|week|month|year)s?\s+ago$/i;  
+    const relativeTimePattern = /^\d+\s+(second|minute|hour|day|week|month|year)s?\s+ago$/i;  
     if (inputStr === 'now') {
       return null;
     } else if (relativeTimePattern.test(inputStr)) {  
       // Split the input string into parts  
-      var parts = inputStr.trim().split(/\s+/);  
+      const parts = inputStr.trim().split(/\s+/);  
 
       // Get the number and the unit of time  
-      var num = parseInt(parts[0]);  
-      var unit = parts[1].toLowerCase();  
+      const num = parseInt(parts[0]);  
+      const unit = parts[1].toLowerCase();  
 
       // Create a new Date object for the current time  
       const date = new Date();  
@@ -107,7 +107,7 @@ export default class HaMapUtilities {
     }
 
     // If any, see if we can get a lng/lat from one instead
-    let subTrackerIds = states?.[entityId]?.attributes?.device_trackers ?? []
+    const subTrackerIds = states?.[entityId]?.attributes?.device_trackers ?? []
     for(let t=0; t<subTrackerIds.length; t++) {
       entity = states[subTrackerIds[t]];
       if (entity?.attributes?.latitude != null && entity?.attributes?.longitude != null) {

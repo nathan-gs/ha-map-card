@@ -199,6 +199,17 @@ describe('EntityHistory', () => {
       expect(history.lines[0].getLatLngs()).toHaveLength(3);
     });
 
+    it('should apply a new weight to existing lines', () => {
+      const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0, false, true);
+      history.react(entryAt(0));
+      history.react(entryAt(1));
+      history.update();
+
+      history.setWeight(7);
+
+      expect(history.lines[0].options.weight).toBe(7);
+    });
+
     it('should draw a long trail as a bounded number of lines with gradual opacity', () => {
       const history = new EntityHistory('entity-1', 'Test Entity', 'red', 0.5, false, true);
       for (let i = 0; i < 1000; i++) {

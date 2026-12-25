@@ -13,7 +13,20 @@ export default [
     },
     rules: {
       'jsdoc/require-returns-description': 0,
-      'jsdoc/require-param-description': 0
+      'jsdoc/require-param-description': 0,
+      'no-unused-expressions': 2,
+      'no-var': 2,
+      'prefer-const': 2,
+      'array-callback-return': 2
+    }
+  },
+  {
+    files: ['**/*.test.js'],
+    rules: {
+      // Helpers inside tests don't need doc comments.
+      'jsdoc/require-jsdoc': 0,
+      // Jest reads `@jest-environment` from a file's leading docblock.
+      'jsdoc/check-tag-names': [1, { definedTags: ['jest-environment'] }]
     }
   }
 ];

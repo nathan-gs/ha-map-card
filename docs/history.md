@@ -108,6 +108,15 @@ history_color_gradient:
 
 Per entity, `history_line_color` sets the color of the path, `history_show_lines` and `history_show_dots` turn its lines and dots on or off, and `gradual_opacity` fades the older part of the path. They are listed under [Entities](entities.md#history).
 
+`history_line_width` sets how wide the path is drawn. A plain number is a width in pixels and stays the same at every zoom level. A value with `m`, such as `0.14 m`, is a width in meters on the map, so the path gets wider as you zoom in (it is never drawn thinner than 1 pixel). Use it when the width means something on the ground, for example the cutting width of a robot mower:
+
+```yaml
+entities:
+  - entity: device_tracker.mower
+    history_start: 2 hours ago
+    history_line_width: 0.14 m
+```
+
 ## Layers that follow the range
 
 WMS and tile layers can take their date or time from the same range. See [Layers that follow a date](layers.md#layers-that-follow-a-date).

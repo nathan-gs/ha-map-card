@@ -77,7 +77,7 @@ The GeoJSON data in the entity attribute can be either:
 **Interactive Features:**
 
 - GeoJSON zones are **clickable** - clicking on any GeoJSON feature will show the entity's more-info dialog (or trigger the configured `tap_action`)
-- If the GeoJSON Feature or FeatureCollection includes properties, they will be displayed in tooltips when hovering over the features
+- If the GeoJSON Feature or FeatureCollection includes properties, they will be displayed in tooltips when hovering over the features, except [style properties](#feature-styles)
 
 ## Card-level layers
 
@@ -119,4 +119,40 @@ geojson:
     attribute: summary_polyline
     color: '#FC4C02'
     width: 4
+```
+
+## Feature styles
+
+A feature can carry its own style. Features are styled by their [simplestyle-spec 1.1](https://github.com/mapbox/simplestyle-spec/tree/master/1.1.0) properties, except `marker-symbol`, plus `marker-icon` and `marker-rotation`. This applies to both entity `geojson` and card-level layers. A feature's own properties win over the options in the tables above, which stay as the defaults.
+
+| name              | Default            | note                                             |
+|-------------------|--------------------|--------------------------------------------------|
+| `stroke`          | `color`            | Line color of lines and polygons                 |
+| `stroke-width`    | `weight` / `width` | Line width in pixels                             |
+| `stroke-opacity`  | `opacity`          | Line opacity (`0`–`1`)                           |
+| `fill`            | `stroke`           | Fill color for polygons                          |
+| `fill-opacity`    | `fill_opacity`     | Fill opacity (`0`–`1`)                           |
+| `marker-color`    | `color`            | Point color                                      |
+| `marker-size`     | `medium`           | Point size: `small`, `medium` or `large`         |
+| `marker-icon`     |                    | Draw the point as an icon, e.g. `mdi:home`       |
+| `marker-rotation` | 0                  | Rotate the icon, in degrees clockwise from north |
+
+For example, a red zone outline with a rotated icon at a point:
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "stroke": "#ff0000", "stroke-width": 2, "fill-opacity": 0.1 },
+      "geometry": { "type": "Polygon", "coordinates": [[[3.65, 51.23], [3.66, 51.23], [3.66, 51.24], [3.65, 51.24], [3.65, 51.23]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "marker-icon": "mdi:navigation", "marker-rotation": 90, "marker-color": "#0000ff" },
+      "geometry": { "type": "Point", "coordinates": [3.655, 51.235] }
+    }
+  ]
+}
 ```

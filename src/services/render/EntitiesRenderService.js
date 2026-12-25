@@ -69,7 +69,39 @@ export default class EntitiesRenderService {
   /** @type {object|null} */
   _lastFilterStates = null;
 
-  constructor(map, hass, focusFollowConfig, entityConfigs, linkedEntityService, dateRangeManager, historyService, isDarkMode, clusterMarkers = true, focusCenter = null, geoLocationSources = [], entityDefaults = {}, entityFilter = null, conditions = []) {
+  /**
+   * @param {object} [options]
+   * @param {L.Map} [options.map] Leaflet map the entities are drawn on
+   * @param {object} [options.hass] Home Assistant object
+   * @param {FocusFollowConfig} [options.focusFollowConfig]
+   * @param {[EntityConfig]} [options.entityConfigs] Explicitly configured entities
+   * @param {HaLinkedEntityService} [options.linkedEntityService]
+   * @param {HaDateRangeService} [options.dateRangeManager]
+   * @param {HaHistoryService} [options.historyService]
+   * @param {boolean} [options.isDarkMode]
+   * @param {boolean} [options.clusterMarkers] Group nearby markers in a cluster, defaults to true
+   * @param {{entity?: string, x?: number, y?: number, zoom?: number, hasExplicitZoom?: boolean}|null} [options.focusCenter]
+   * @param {Array} [options.geoLocationSources] Rules that add matching `geo_location.*` entities
+   * @param {object} [options.entityDefaults] Defaults applied to dynamically added entities
+   * @param {object|null} [options.entityFilter] Wildcard include/exclude rules
+   * @param {Array<object>} [options.conditions] Card-level visibility conditions
+   */
+  constructor({
+    map,
+    hass,
+    focusFollowConfig,
+    entityConfigs,
+    linkedEntityService,
+    dateRangeManager,
+    historyService,
+    isDarkMode,
+    clusterMarkers = true,
+    focusCenter = null,
+    geoLocationSources = [],
+    entityDefaults = {},
+    entityFilter = null,
+    conditions = [],
+  } = {}) {
     this.map = map;
     this.hass = hass;
     this.focusFollowConfig = focusFollowConfig;

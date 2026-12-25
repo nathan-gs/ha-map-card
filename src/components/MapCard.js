@@ -1,6 +1,6 @@
 
 import L from 'leaflet';
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
 import MapConfig from "../configs/MapConfig.js"
 import { hasWildcard } from "../configs/EntityFilterConfig.js";
 import HaHistoryService from "../services/HaHistoryService.js"
@@ -17,6 +17,18 @@ import { ensureMapTilesToken } from '../services/HaMapTilesTokenService.js';
 import PluginsRenderService from '../services/render/PluginsRenderService.js';
 import GeoJsonRenderService from '../services/render/GeoJsonRenderService.js';
 import SpreadMarkersRenderService from '../services/render/SpreadMarkersRenderService.js';
+
+/**
+ * One of the buttons the card draws on the map.
+ * @typedef {object} MapButton
+ * @property {string} label accessible name
+ * @property {string} icon icon to show, e.g. "mdi:group"
+ * @property {(event: Event) => void} onClick click handler, called with the card as `this`
+ * @property {string} [title] tooltip; no title attribute when left out
+ * @property {string} [className] CSS class; no class attribute when left out
+ * @property {"true"|"false"} [ariaPressed] toggle state; no aria-pressed attribute when left out
+ * @property {boolean} [highlighted] draw the icon in the primary colour
+ */
 
 export default class MapCard extends LitElement {
   static get properties() {
@@ -82,8 +94,41 @@ export default class MapCard extends LitElement {
     if (this._config.historyDateSelection) {
       this.dateRangeManager = new HaDateRangeService(this.hass);
     }
-    this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode(), this.hass, this._isRTL());
-    this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom }, this._config.geoLocationSources, this._config.entityDefaults, this._config.entityFilter, this._config.conditions);
+    this.tileLayersService = new TileLayersService({
+      map: this.map,
+      tileLayersConfig: this._config.tileLayers,
+      wmsLayersConfig: this._config.wms,
+      urlResolver: this.urlResolver,
+      linkedEntityService: this.linkedEntityService,
+      dateRangeManager: this.dateRangeManager,
+      layerControl: this._config.layerControl,
+      vectorLayersConfig: this._config.vectorLayers,
+      darkMode: this._isDarkMode(),
+      hass: this.hass,
+      isRtl: this._isRTL(),
+    });
+    this.entitiesRenderService = new EntitiesRenderService({
+      map: this.map,
+      hass: this.hass,
+      focusFollowConfig: this._config.focusFollow,
+      entityConfigs: this._config.entities,
+      linkedEntityService: this.linkedEntityService,
+      dateRangeManager: this.dateRangeManager,
+      historyService: this.historyService,
+      isDarkMode: this._isDarkMode(),
+      clusterMarkers: this._config.clusterMarkers,
+      focusCenter: {
+        entity: this._config.focusEntity,
+        x: this._config.x,
+        y: this._config.y,
+        zoom: this._config.zoom,
+        hasExplicitZoom: this._config.hasExplicitZoom,
+      },
+      geoLocationSources: this._config.geoLocationSources,
+      entityDefaults: this._config.entityDefaults,
+      entityFilter: this._config.entityFilter,
+      conditions: this._config.conditions,
+    });
     if (this._config.spreadMarkers) {
       this.spreadMarkersService = new SpreadMarkersRenderService(
         this.map,
@@ -141,133 +186,162 @@ export default class MapCard extends LitElement {
     }
 
     if (this.map && !HaMapUtilities.isZooming(this.map)) {
-      const isDark = this._isDarkMode();
-      if (isDark !== this._lastDarkMode) {
-        this._lastDarkMode = isDark;
-        const mapEl = this.shadowRoot?.querySelector('#map');
-        if (mapEl?.classList?.toggle) {
-          mapEl.classList.toggle('dark', isDark);
-          mapEl.classList.toggle('light', !isDark);
-        }
-        this.baseLayer?.setDarkMode(isDark);
-        this.tileLayersService?.setDarkMode?.(isDark);
-        this.entitiesRenderService?.setDarkMode?.(isDark);
-      }
-      const isRtl = this._isRTL();
-      if (isRtl !== Boolean(this._lastRtl)) {
-        this._lastRtl = isRtl;
-        const mapEl = this.shadowRoot?.querySelector('#map');
-        if (mapEl?.classList?.toggle) {
-          mapEl.classList.toggle('rtl', isRtl);
-        }
-        this.map.zoomControl?.setPosition?.(isRtl ? 'topright' : 'topleft');
-        this.tileLayersService?.setRtl?.(isRtl);
-      }
-      this.pluginsRenderService.render(this.hass);
-      this.tileLayersService.render();
-      this.geoJsonRenderService.render(this.hass);
-      this.entitiesRenderService.render(this.hass);
-      this.spreadMarkersService?.update();
-      this.initialViewRenderService.render(this.hass);
-
-      if (!this.hasError && this.hadError) {
-        HaMapUtilities.removeWarningOnMap(this.map, "Error found, check Console");
-        HaMapUtilities.removeWarningOnMap(this.map, "Error found in first run, check Console");
-        this.hadError = false;
-      }
-
+      this._syncMap();
     }
 
-    const isMapDark = this._isMapSurfaceDark();
     const isRtl = this._isRTL();
-    const buttonSide = this._buttonSideStyle();
-    const iconColor = isMapDark ? "color:#ffffff;" : "color:#000000;";
-    const hasClusterButton = Boolean(this._config.clusterMarkers);
-    const hasFocusHistoryToggle = Boolean(this._config.focusHistoryToggle);
-    const hasFollowToggle = Boolean(this._config.focusFollow && !this._config.focusFollow.isNone);
-    const isFollowPaused = Boolean(this.entitiesRenderService?.isFollowManuallyPaused);
-    let buttonIndex = 0;
-    const resetTop = this._buttonTop(buttonIndex++);
-    const clusterTop = hasClusterButton ? this._buttonTop(buttonIndex++) : 0;
-    const focusHistoryTop = hasFocusHistoryToggle ? this._buttonTop(buttonIndex++) : 0;
-    const followToggleTop = hasFollowToggle ? this._buttonTop(buttonIndex++) : 0;
-    const layerButtonBaseIndex = buttonIndex;
 
     return html`
             <link rel="stylesheet" href="/static/images/leaflet/leaflet.css">
             <ha-card part="card" header="${this._config.title}">
               <div id="mapContainer" dir="${isRtl ? 'rtl' : 'ltr'}" class="${isRtl ? 'rtl' : ''}" style="${this._getMapContainerStyle()}" @touchstart=${this._stopTouchStart}>
                 <div id="map" part="map">
-                  <ha-icon-button
-                    part="button"
-                    label='Reset focus'
-                    style='${iconColor} position: absolute; top: ${resetTop}px; ${buttonSide} z-index: 1;'
-                    @click=${this._fitMap}
-                    tabindex="0"
-                  >
-                    <ha-icon icon="mdi:image-filter-center-focus"></ha-icon>
-                  </ha-icon-button>
-                  ${hasClusterButton ? html`
-                    <ha-icon-button
-                      part="button"
-                      label='Toggle grouping'
-                      style='${iconColor} position: absolute; top: ${clusterTop}px; ${buttonSide} z-index: 1;'
-                      @click=${this._toggleClustering}
-                      tabindex="0"
-                    >
-                      <ha-icon icon="mdi:group"></ha-icon>
-                    </ha-icon-button>
-                  ` : ''}
-                  ${hasFocusHistoryToggle ? html`
-                    <ha-icon-button
-                      part="button"
-                      class='focus-history-toggle'
-                      label='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
-                      title='${this._config.focusFollow.includeHistory ? "Focus on entities and history" : "Focus on entities only"}'
-                      style='${iconColor} position: absolute; top: ${focusHistoryTop}px; ${buttonSide} z-index: 1;'
-                      @click=${this._toggleFocusHistory}
-                      tabindex="0"
-                    >
-                      <ha-icon icon="${this._config.focusFollow.includeHistory ? "mdi:map-marker-path" : "mdi:map-marker-multiple"}"></ha-icon>
-                    </ha-icon-button>
-                  ` : ''}
-                  ${hasFollowToggle ? html`
-                    <ha-icon-button
-                      part="button"
-                      label='${isFollowPaused ? "Resume auto-fit" : "Pause auto-fit"}'
-                      title='${isFollowPaused ? "Resume auto-fit" : "Pause auto-fit"}'
-                      style='${iconColor} position: absolute; top: ${followToggleTop}px; ${buttonSide} z-index: 1;'
-                      @click=${this._toggleFollowPause}
-                      tabindex="0"
-                    >
-                      <ha-icon icon="${isFollowPaused ? "mdi:play" : "mdi:pause"}"></ha-icon>
-                    </ha-icon-button>
-                  ` : ''}
-                  ${(this.tileLayersService?.layerButtons ?? []).map((button, idx) => {
-                    const isOn = Boolean(this.map?.hasLayer(button.layer));
-                    // With an icon per state the icon shows the state; with one icon, colour does.
-                    const highlight = isOn && !button.iconOff;
-                    const color = highlight ? "var(--primary-color);" : (isMapDark ? "#ffffff;" : "#000000;");
-                    const top = this._buttonTop(layerButtonBaseIndex + idx);
-                    return html`
-                    <ha-icon-button
-                      part="button"
-                      class='layer-button'
-                      label='${isOn ? `Hide ${button.label}` : `Show ${button.label}`}'
-                      title='${button.label}'
-                      aria-pressed='${isOn ? "true" : "false"}'
-                      style='color:${color} position: absolute; top: ${top}px; ${buttonSide} z-index: 1;'
-                      @click=${() => this._toggleLayer(button.layer)}
-                      tabindex="0"
-                    >
-                      <ha-icon icon="${isOn || !button.iconOff ? button.icon : button.iconOff}"></ha-icon>
-                    </ha-icon-button>
-                  `;
-                  })}
+                  ${this._renderMapButtons()}
                 </div>
               </div>
             </ha-card>
         `;
+  }
+
+  // Bring the live map in line with the current state. render() does this on
+  // every update, except while the map is zooming.
+  _syncMap() {
+    this._syncDarkMode();
+    this._syncRtl();
+    this._renderServices();
+    this._clearErrorBanners();
+  }
+
+  _syncDarkMode() {
+    const isDark = this._isDarkMode();
+    if (isDark !== this._lastDarkMode) {
+      this._lastDarkMode = isDark;
+      const mapEl = this.shadowRoot?.querySelector('#map');
+      if (mapEl?.classList?.toggle) {
+        mapEl.classList.toggle('dark', isDark);
+        mapEl.classList.toggle('light', !isDark);
+      }
+      this.baseLayer?.setDarkMode(isDark);
+      this.tileLayersService?.setDarkMode?.(isDark);
+      this.entitiesRenderService?.setDarkMode?.(isDark);
+    }
+  }
+
+  _syncRtl() {
+    const isRtl = this._isRTL();
+    if (isRtl !== Boolean(this._lastRtl)) {
+      this._lastRtl = isRtl;
+      const mapEl = this.shadowRoot?.querySelector('#map');
+      if (mapEl?.classList?.toggle) {
+        mapEl.classList.toggle('rtl', isRtl);
+      }
+      this.map.zoomControl?.setPosition?.(isRtl ? 'topright' : 'topleft');
+      this.tileLayersService?.setRtl?.(isRtl);
+    }
+  }
+
+  _renderServices() {
+    this.pluginsRenderService.render(this.hass);
+    this.tileLayersService.render();
+    this.geoJsonRenderService.render(this.hass);
+    this.entitiesRenderService.render(this.hass);
+    this.spreadMarkersService?.update();
+    this.initialViewRenderService.render(this.hass);
+  }
+
+  // Take the error banners off the map once a setup has succeeded after a failed one.
+  _clearErrorBanners() {
+    if (!this.hasError && this.hadError) {
+      HaMapUtilities.removeWarningOnMap(this.map, "Error found, check Console");
+      HaMapUtilities.removeWarningOnMap(this.map, "Error found in first run, check Console");
+      this.hadError = false;
+    }
+  }
+
+  /**
+   * The buttons stacked under the zoom control, top to bottom. A button's
+   * place in this list decides where it sits on the map.
+   * @returns {MapButton[]}
+   */
+  _mapButtons() {
+    const buttons = [
+      { label: "Reset focus", icon: "mdi:image-filter-center-focus", onClick: this._fitMap },
+    ];
+    if (this._config.clusterMarkers) {
+      buttons.push({ label: "Toggle grouping", icon: "mdi:group", onClick: this._toggleClustering });
+    }
+    if (this._config.focusHistoryToggle) {
+      const includeHistory = this._config.focusFollow.includeHistory;
+      const label = includeHistory ? "Focus on entities and history" : "Focus on entities only";
+      buttons.push({
+        className: "focus-history-toggle",
+        label,
+        title: label,
+        icon: includeHistory ? "mdi:map-marker-path" : "mdi:map-marker-multiple",
+        onClick: this._toggleFocusHistory,
+      });
+    }
+    if (this._config.focusFollow && !this._config.focusFollow.isNone) {
+      const isFollowPaused = Boolean(this.entitiesRenderService?.isFollowManuallyPaused);
+      const label = isFollowPaused ? "Resume auto-fit" : "Pause auto-fit";
+      buttons.push({ label, title: label, icon: isFollowPaused ? "mdi:play" : "mdi:pause", onClick: this._toggleFollowPause });
+    }
+    for (const layerButton of this.tileLayersService?.layerButtons ?? []) {
+      buttons.push(this._layerMapButton(layerButton));
+    }
+    return buttons;
+  }
+
+  /**
+   * @param {{label: string, icon: string, iconOff: string|null, layer: L.Layer}} layerButton
+   * @returns {MapButton} the button that shows or hides that layer
+   */
+  _layerMapButton(layerButton) {
+    const isOn = Boolean(this.map?.hasLayer(layerButton.layer));
+    return {
+      className: "layer-button",
+      label: isOn ? `Hide ${layerButton.label}` : `Show ${layerButton.label}`,
+      title: layerButton.label,
+      ariaPressed: isOn ? "true" : "false",
+      icon: isOn || !layerButton.iconOff ? layerButton.icon : layerButton.iconOff,
+      // With an icon per state the icon shows the state; with one icon, colour does.
+      highlighted: isOn && !layerButton.iconOff,
+      onClick: () => this._toggleLayer(layerButton.layer),
+    };
+  }
+
+  // Each button's top offset follows from its place in the list.
+  _renderMapButtons() {
+    const iconColor = this._isMapSurfaceDark() ? "#ffffff" : "#000000";
+    const buttonSide = this._buttonSideStyle();
+    return this._mapButtons().map((button, index) => {
+      const color = button.highlighted ? "var(--primary-color)" : iconColor;
+      const style = `color:${color}; position: absolute; top: ${this._buttonTop(index)}px; ${buttonSide} z-index: 1;`;
+      return this._renderMapButton(button, style);
+    });
+  }
+
+  /**
+   * A button without a title, class or aria-pressed gets no such attribute at all.
+   * @param {MapButton} button
+   * @param {string} style colour and position of the button
+   * @returns {import("lit").TemplateResult}
+   */
+  _renderMapButton(button, style) {
+    return html`
+                  <ha-icon-button
+                    part="button"
+                    class='${button.className ?? nothing}'
+                    label='${button.label}'
+                    title='${button.title ?? nothing}'
+                    aria-pressed='${button.ariaPressed ?? nothing}'
+                    style='${style}'
+                    @click=${button.onClick}
+                    tabindex="0"
+                  >
+                    <ha-icon icon="${button.icon}"></ha-icon>
+                  </ha-icon-button>
+                `;
   }
 
   // Leaflet shows its zoom control unless map_options.zoomControl turns it off.
@@ -339,7 +413,7 @@ export default class MapCard extends LitElement {
     }
 
     const resizeObserver = new ResizeObserver(entries => {
-      for (let entry of entries) {
+      for (const entry of entries) {
         if (entry.target === this.map?.getContainer()) {
           this.map?.invalidateSize();
         }
@@ -374,7 +448,7 @@ export default class MapCard extends LitElement {
     }
     const isRtl = this._isRTL();
     this._lastRtl = isRtl;
-    let map = L.map(mapEl, mapOptions);
+    const map = L.map(mapEl, mapOptions);
     if (isRtl && map.zoomControl?.setPosition) {
       map.zoomControl.setPosition("topright");
     }
@@ -391,7 +465,7 @@ export default class MapCard extends LitElement {
     // Add dark class if darkmode
     const isDark = this._isDarkMode();
     this._lastDarkMode = isDark;
-    isDark ? mapEl.classList.add('dark') : mapEl.classList.add('light');
+    mapEl.classList.add(isDark ? 'dark' : 'light');
 
     const customAttribution =
       this._config.hasExplicitTileLayerAttribution && typeof this._config.tileLayer?.options?.attribution === "string"
