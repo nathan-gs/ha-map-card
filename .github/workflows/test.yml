@@ -22,9 +22,10 @@ jobs:
       - run: npm run build
       - run: npm run lint
       - run: npm test
-      - name: Install Chromium for the browser tests
-        run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:e2e
+      # The runner image already has Chrome: running the browser tests in it
+      # saves downloading a browser on every run.
+      - name: Run the browser tests in the runner's Chrome
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:e2e
       - name: Keep the traces of failed browser tests
         if: failure()
         uses: actions/upload-artifact@v4

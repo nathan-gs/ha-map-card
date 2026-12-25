@@ -12,8 +12,9 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     launchOptions: {
-      // Where the browser Playwright downloads does not run (NixOS), point
-      // CHROMIUM_PATH at an installed Chromium or Chrome instead.
+      // CHROMIUM_PATH runs the tests in an installed Chromium or Chrome instead
+      // of the browser Playwright downloads. NixOS needs that, as the download
+      // does not start there, and CI uses it to skip the download.
       executablePath: process.env.CHROMIUM_PATH || undefined,
     },
   },
