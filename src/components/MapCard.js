@@ -82,8 +82,41 @@ export default class MapCard extends LitElement {
     if (this._config.historyDateSelection) {
       this.dateRangeManager = new HaDateRangeService(this.hass);
     }
-    this.tileLayersService = new TileLayersService(this.map, this._config.tileLayers, this._config.wms, this.urlResolver, this.linkedEntityService, this.dateRangeManager, this._config.layerControl, this._config.vectorLayers, this._isDarkMode(), this.hass, this._isRTL());
-    this.entitiesRenderService = new EntitiesRenderService(this.map, this.hass, this._config.focusFollow, this._config.entities, this.linkedEntityService, this.dateRangeManager, this.historyService, this._isDarkMode(), this._config.clusterMarkers, { entity: this._config.focusEntity, x: this._config.x, y: this._config.y, zoom: this._config.zoom, hasExplicitZoom: this._config.hasExplicitZoom }, this._config.geoLocationSources, this._config.entityDefaults, this._config.entityFilter, this._config.conditions);
+    this.tileLayersService = new TileLayersService({
+      map: this.map,
+      tileLayersConfig: this._config.tileLayers,
+      wmsLayersConfig: this._config.wms,
+      urlResolver: this.urlResolver,
+      linkedEntityService: this.linkedEntityService,
+      dateRangeManager: this.dateRangeManager,
+      layerControl: this._config.layerControl,
+      vectorLayersConfig: this._config.vectorLayers,
+      darkMode: this._isDarkMode(),
+      hass: this.hass,
+      isRtl: this._isRTL(),
+    });
+    this.entitiesRenderService = new EntitiesRenderService({
+      map: this.map,
+      hass: this.hass,
+      focusFollowConfig: this._config.focusFollow,
+      entityConfigs: this._config.entities,
+      linkedEntityService: this.linkedEntityService,
+      dateRangeManager: this.dateRangeManager,
+      historyService: this.historyService,
+      isDarkMode: this._isDarkMode(),
+      clusterMarkers: this._config.clusterMarkers,
+      focusCenter: {
+        entity: this._config.focusEntity,
+        x: this._config.x,
+        y: this._config.y,
+        zoom: this._config.zoom,
+        hasExplicitZoom: this._config.hasExplicitZoom,
+      },
+      geoLocationSources: this._config.geoLocationSources,
+      entityDefaults: this._config.entityDefaults,
+      entityFilter: this._config.entityFilter,
+      conditions: this._config.conditions,
+    });
     if (this._config.spreadMarkers) {
       this.spreadMarkersService = new SpreadMarkersRenderService(
         this.map,
