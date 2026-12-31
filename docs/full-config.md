@@ -17,7 +17,7 @@ Every configuration directive of `custom:map-card` on a single page, as in the o
 | `history_start` | | Date: `2022-03-01T12:00:00Z` <br/>Time code: `5 hours ago` <br/>Entity: `input_number.example_number` <br/>See [History](history.md). |
 | `history_end` | `now` | Date: `2022-03-01T12:00:00Z` <br/>Time code: `5 hours ago` <br/>Entity: `input_number.example_number` <br/>See [History](history.md). |
 | `history_color_gradient` | | Default time-based color gradient for history paths (inherited by entities unless overridden). See [Color gradient](history.md#color-gradient). |
-| `focus_entity` | | Entity to centre the map on. Map fits all markers if this and `x`/`y` are not set, or while it has no location. |
+| `focus_entity` | | Entity to centre the map on. Goes before `x`/`y`, which are used while it has no location. Map fits all markers if neither gives a location. |
 | `title` | | If empty, don't show a title. |
 | `zoom` | 12 | The zoom level when `x`/`y` or `focus_entity` is set. When fitting entities instead, `zoom` is the closest it will zoom in. |
 | `card_size` | 5 | The Home Assistant card size, or `auto` for a responsive `1:1` square card. In Sections views, the card exposes `getGridOptions()` (full-width, 4 rows default, min 6×2) and fills its grid cell height automatically. |
