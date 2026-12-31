@@ -64,13 +64,36 @@ describe("EntityConfig", () => {
       });
     });
 
+    it("accepts the other actions of Home Assistant", () => {
+      const make = (tap_action) => new EntityConfig({ entity: "person.a", tap_action }, defaults).tapAction;
+
+      expect(make({ action: "toggle" })).toEqual({ action: "toggle" });
+      expect(make({ action: "assist", start_listening: true })).toEqual({ action: "assist", start_listening: true });
+      expect(make({ action: "fire-dom-event", browser_mod: { service: "browser_mod.popup" } }))
+        .toEqual({ action: "fire-dom-event", browser_mod: { service: "browser_mod.popup" } });
+      expect(make({ action: "perform-action", perform_action: "light.turn_on", target: { entity_id: "light.a" } }))
+        .toEqual({ action: "perform-action", perform_action: "light.turn_on", target: { entity_id: "light.a" } });
+    });
+
+    it("passes on all options of an action", () => {
+      const tap_action = {
+        action: "call-service",
+        service: "light.turn_on",
+        target: { area_id: "kitchen" },
+        confirmation: { text: "Sure?" },
+      };
+      expect(new EntityConfig({ entity: "person.a", tap_action }, defaults).tapAction).toEqual(tap_action);
+    });
+
     it("throws on missing required action properties or unknown action", () => {
       const make = (tap_action) => () => new EntityConfig({ entity: "person.a", tap_action }, defaults);
 
       expect(make({ action: "navigate" })).toThrow("'navigation_path' is required");
       expect(make({ action: "url" })).toThrow("'url_path' is required");
       expect(make({ action: "call-service" })).toThrow("'service' is required");
+      expect(make({ action: "perform-action" })).toThrow("'perform_action' is required");
       expect(make({ action: "bogus" })).toThrow('Unknown tap action "bogus"');
+      expect(make({ navigation_path: "/lovelace/0" })).toThrow('Unknown tap action "undefined"');
     });
 
     it("falls back to more-info when tap_action is null", () => {

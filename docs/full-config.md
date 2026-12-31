@@ -85,7 +85,7 @@ Every configuration directive of `custom:map-card` on a single page, as in the o
 | `history_line_width` | 3 | Width of the path in pixels, or in meters on the map (e.g. `0.14 m`). |
 | `gradual_opacity` | | Gradually distributes opacity across history path segments. |
 | `use_base_entity_only` | false | When `true`, loads history only for the entity itself, ignoring linked `device_trackers` on a `person`. |
-| `tap_action` | `{"action": "more-info"}` | `more-info`, `call-service` (`service`, optional `data`), `navigate` (`navigation_path`), `url` (`url_path`), `assist`, or `none`. |
+| `tap_action` | `{"action": "more-info"}` | `more-info`, `toggle`, `perform-action` (`perform_action`, optional `target` and `data`), `navigate` (`navigation_path`), `url` (`url_path`), `assist`, `fire-dom-event`, or `none`. |
 | `conditions` | [] | Per-entity visibility conditions (`state`, `numeric_state`, `user`, `screen`, `time`, `and`, `or`, `not`). |
 | `badge` | | Small badge on the marker. See [Badge options](#badge-options). |
 | `circle` | | Circle around the marker (`auto` or object). See [Circle options](#circle-options). |
@@ -341,11 +341,12 @@ entities:
 
     # Interaction and visibility
     tap_action: # default: { action: more-info }
-      action: more-info # more-info | navigate | url | call-service | none
+      action: more-info # more-info | toggle | perform-action | navigate | url | assist | fire-dom-event | none
       # navigation_path: /lovelace/home # required for navigate
       # url_path: https://example.com # required for url
-      # service: light.turn_on # required for call-service
-      # data: {} # optional for call-service
+      # perform_action: light.turn_on # required for perform-action
+      # target: {} # optional for perform-action
+      # data: {} # optional for perform-action
     conditions:
       - condition: numeric_state
         attribute: speed

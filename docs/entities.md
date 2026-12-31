@@ -71,7 +71,7 @@ To match many entities with one entry, see [Dynamic entities](dynamic-entities.m
 
 | name | Default | note |
 |------|---------|------|
-| `tap_action` | `{"action": "more-info"}` | The action to run when this entity is clicked. Actions include `more-info`, `call-service`, `navigate`, `url`, `assist`, `none`. Some actions require additional parameters: `navigate` requires a `navigation_path`, `url` requires a `url_path`, `call-service` requires `service` and an optional `data`. |
+| `tap_action` | `{"action": "more-info"}` | The [action](https://www.home-assistant.io/dashboards/actions/) to run when this entity is clicked: `more-info`, `toggle`, `perform-action`, `navigate`, `url`, `assist`, `fire-dom-event` or `none`. Some need an option: `navigate` requires a `navigation_path`, `url` requires a `url_path`, and `perform-action` requires a `perform_action`, with an optional `target` and `data`. The older `call-service` with `service` works too. Other options, such as `confirmation`, are passed on to Home Assistant. |
 | `conditions` | [] | Optional visibility conditions for this entity (`state`, `numeric_state`, `user`, `screen`, `time`, `and`, `or`, `not`; omitting `entity` targets this entity). See [Conditions](dynamic-entities.md#conditions). |
 
 ## Additions to the marker
