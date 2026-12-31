@@ -1,4 +1,5 @@
 import { describe, it, beforeEach, afterEach, expect, jest } from '@jest/globals';
+import L from "leaflet";
 import LayerConfig from "../configs/LayerConfig";
 import LayerWithHistory from "./LayerWithHistory";  
 import HaUrlResolveService from "../services/HaUrlResolveService.js";
@@ -15,10 +16,10 @@ describe("LayerWithHistory", () => {
   let mockMap, mockUrlResolver, mockLinkedEntityService, mockDateRangeManager, mockConfig;
 
   beforeEach(() => {
-    mockMap = {
-      addLayer: jest.fn(),
-    }; 
+    mockMap = L.map(document.createElement('div')).setView([51.05, 3.72], 12);
+    jest.spyOn(mockMap, 'addLayer');
     mockUrlResolver = new HaUrlResolveService();
+    mockUrlResolver.resolveUrl.mockImplementation((url) => url);
     mockLinkedEntityService = new HaLinkedEntityService();
     mockDateRangeManager = new HaDateRangeService();
     mockConfig = {
@@ -101,20 +102,69 @@ describe("LayerWithHistory", () => {
     }
   });
 
-  it('swaps previous layer on once("load") and deregisters old layer', () => {
-    mockMap.removeLayer = jest.fn();
-    const layerWithHistory = new LayerWithHistory('wms', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, mockDateRangeManager);
-    const oldLayer = { id: 'old' };
-    layerWithHistory.layer = oldLayer;
+  describe('swapping the layer for a new date', () => {
+    const render = (config = {}) => {
+      const layerWithHistory = new LayerWithHistory('wms', { ...mockConfig, ...config }, mockMap, mockUrlResolver, mockLinkedEntityService, mockDateRangeManager);
+      const group = layerWithHistory.render();
+      const show = (date) => {
+        mockDateRangeManager.onDateRangeChange.mock.calls[0][0]({ start: new Date(date) });
+        return group.getLayers().at(-1);
+      };
+      return { layerWithHistory, group, show };
+    };
 
-    layerWithHistory.updateLayer(new Date('2023-10-05T14:48:00Z'));
-    const addedLayer = mockMap.addLayer.mock.calls[0][0];
-    addedLayer.fire('load');
+    it('keeps the previous layer until the new one has loaded, then deregisters it', () => {
+      const { layerWithHistory, group, show } = render();
+      const oldLayer = show('2023-10-05T14:48:00Z');
+      oldLayer.fire('load');
+      const newLayer = show('2023-10-06T14:48:00Z');
+      expect(mockUrlResolver.registerLayer).toHaveBeenCalledWith(newLayer, mockConfig.url);
+      expect(group.getLayers()).toEqual([oldLayer, newLayer]);
 
-    expect(mockMap.removeLayer).toHaveBeenCalledWith(oldLayer);
-    expect(mockUrlResolver.deregisterLayer).toHaveBeenCalledWith(oldLayer);
-    expect(mockUrlResolver.registerLayer).toHaveBeenCalledWith(addedLayer, mockConfig.url);
-    expect(layerWithHistory.layer).toBe(addedLayer);
+      newLayer.fire('load');
+
+      expect(group.getLayers()).toEqual([newLayer]);
+      expect(mockMap.hasLayer(oldLayer)).toBe(false);
+      expect(mockMap.hasLayer(newLayer)).toBe(true);
+      expect(mockUrlResolver.deregisterLayer).toHaveBeenCalledWith(oldLayer);
+      expect(layerWithHistory.layer).toBe(newLayer);
+    });
+
+    it('drops a layer that is still loading when a newer date comes in', () => {
+      const { layerWithHistory, group, show } = render();
+      const slowLayer = show('2023-10-05T14:48:00Z');
+      const newLayer = show('2023-10-06T14:48:00Z');
+      expect(group.getLayers()).toEqual([newLayer]);
+      expect(mockUrlResolver.deregisterLayer).toHaveBeenCalledWith(slowLayer);
+
+      newLayer.fire('load');
+      slowLayer.fire('load');
+
+      expect(group.getLayers()).toEqual([newLayer]);
+      expect(layerWithHistory.layer).toBe(newLayer);
+    });
+
+    it('starts hidden with visible: false, and shows the latest date once added', () => {
+      const { group, show } = render({ visible: false });
+      show('2023-10-05T14:48:00Z');
+      const newLayer = show('2023-10-06T14:48:00Z');
+      expect(mockMap.hasLayer(group)).toBe(false);
+      expect(mockMap.hasLayer(newLayer)).toBe(false);
+      expect(group.getLayers()).toEqual([newLayer]);
+
+      mockMap.addLayer(group);
+      expect(mockMap.hasLayer(newLayer)).toBe(true);
+
+      mockMap.removeLayer(group);
+      expect(mockMap.hasLayer(newLayer)).toBe(false);
+    });
+
+    it('gives the layer of a new date the z-index of the previous one', () => {
+      const { group, show } = render();
+      show('2023-10-05T14:48:00Z').fire('load');
+      group.setZIndex(3);
+      expect(show('2023-10-06T14:48:00Z').options.zIndex).toBe(3);
+    });
   });
 
   it('warns and returns when historySource is auto without dateRangeManager or historyStart', () => {
@@ -122,7 +172,7 @@ describe("LayerWithHistory", () => {
     try {
       mockConfig.historyStart = null;
       const layerWithHistory = new LayerWithHistory('tile', mockConfig, mockMap, mockUrlResolver, mockLinkedEntityService, null);
-      expect(() => layerWithHistory.render()).not.toThrow();
+      expect(layerWithHistory.render()).toBeUndefined();
       expect(mockMap.addLayer).not.toHaveBeenCalled();
     } finally {
       warnSpy.mockRestore();
@@ -151,7 +201,7 @@ describe("LayerWithHistory", () => {
     };
     const config = new LayerConfig();
     config.historySource = "auto";
-    const layer = new LayerWithHistory("tile", config, {}, {}, {}, dateRangeManager);
+    const layer = new LayerWithHistory("tile", config, mockMap, {}, {}, dateRangeManager);
     layer.updateLayer = jest.fn();
     layer.dateRangeManager = dateRangeManager;
     layer.render();

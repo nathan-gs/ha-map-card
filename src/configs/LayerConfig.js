@@ -35,8 +35,13 @@ export default class LayerConfig {
   historySource;
   historyForceMidnight;
   historySourceSuffix;
+  /**
+   * The card's history_start, for a layer whose historySource is auto.
+   * @type {string|Date|object|null}
+   */
+  historyStart;
 
-  constructor(url, options, historyConfig, attribution = null, name = null, visible = true, button = null, darkModeFilter = true) {
+  constructor(url, options, historyConfig, attribution = null, name = null, visible = true, button = null, darkModeFilter = true, historyStart = null) {
     this.url = url;
     this.options = {...{attribution: attribution, referrerPolicy: "origin-when-cross-origin"}, ...options};
     this.name = name || null;
@@ -68,6 +73,7 @@ export default class LayerConfig {
     //   source: entity.myEntity - source for data. Default to auto (inherit from parent)
     //   suffix:
     //   force_midnight:
+    this.historyStart = historyStart;
     if (historyConfig) {
       // Default source
       this.historySource = 'auto';
