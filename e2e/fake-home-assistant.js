@@ -27,6 +27,9 @@ window.fakeHomeAssistant = {
   /** Every message the card subscribed to, in order. */
   subscriptions: [],
 
+  /** Callbacks of the `subscribe_entities` subscriptions, with their entity ids. */
+  entityListeners: [],
+
   /**
    * @param {{[entityId: string]: {state: string, attributes: object}}} states
    * @returns {object} what Home Assistant hands a card as `hass`
@@ -53,11 +56,33 @@ window.fakeHomeAssistant = {
           if (message.type === "history/stream") {
             setTimeout(() => callback({ states: this.history(hass, message.entity_ids) }), 20);
           }
+          if (message.type === "subscribe_entities") {
+            this.entityListeners.push({ callback, entityIds: message.entity_ids });
+            const added = message.entity_ids.map((id) => [id, { s: hass.states[id]?.state }]);
+            setTimeout(() => callback({ a: Object.fromEntries(added) }), 20);
+          }
           return Promise.resolve(() => {});
         },
       },
     };
     return hass;
+  },
+
+  /**
+   * Changes the state of entities, the way Home Assistant does: the card gets a
+   * new `hass`, and whoever subscribed to an entity a message.
+   * @param {{[entityId: string]: string}} changes the new state per entity
+   */
+  setStates(changes) {
+    const { hass } = window.card;
+    const states = { ...hass.states };
+    for (const [entityId, state] of Object.entries(changes)) {
+      states[entityId] = { ...states[entityId], state };
+      this.entityListeners
+        .filter(({ entityIds }) => entityIds.includes(entityId))
+        .forEach(({ callback }) => callback({ c: { [entityId]: { "+": { s: state } } } }));
+    }
+    window.card.hass = { ...hass, states };
   },
 
   /**

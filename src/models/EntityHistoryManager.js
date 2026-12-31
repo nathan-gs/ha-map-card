@@ -27,6 +27,8 @@ export default class EntityHistoryManager {
   history;
   /** @type {number|null} @private */
   _updateTimeout;
+  /** @type {Array<(() => void)|undefined>} removes our listeners from the services @private */
+  _removeListeners = [];
   
   constructor(entity, historyService, dateRangeManager, linkedEntityService) {
     this.entity = entity;
@@ -55,15 +57,15 @@ export default class EntityHistoryManager {
   setupListeners() {
     if (this.entity.config.usingDateRangeManager) {
       Logger.debug(`[EntityHistoryManager] Using date range manager for ${this.entity.id}`);
-      this.dateRangeManager.onDateRangeChange((range) => {
+      this._removeListeners.push(this.dateRangeManager.onDateRangeChange((range) => {
         this.setHistoryDates(range.start, range.end);
         this.refreshHistory();
-      });
+      }));
     }
 
     if (this.entity.config.historyStartEntity) {
       Logger.debug(`[EntityHistoryManager] Using history start entity for ${this.entity.id}`);
-      this.linkedEntityService.onStateChange(
+      this._removeListeners.push(this.linkedEntityService.onStateChange(
         this.entity.config.historyStartEntity,
         (newState) => {
           try {
@@ -74,7 +76,7 @@ export default class EntityHistoryManager {
             Logger.warn(`[EntityHistoryManager] Invalid history start state "${newState}" for ${this.entity.id}`, e);
           }
         }
-      );
+      ));
     } else {
       Logger.debug(`[EntityHistoryManager] Using history start config for ${this.entity.id}`);
       this.currentHistoryStart = this.entity.config.historyStart;
@@ -82,7 +84,7 @@ export default class EntityHistoryManager {
 
     if (this.entity.config.historyEndEntity) {
       Logger.debug(`[EntityHistoryManager] Using history end entity for ${this.entity.id}`);
-      this.linkedEntityService.onStateChange(
+      this._removeListeners.push(this.linkedEntityService.onStateChange(
         this.entity.config.historyEndEntity,
         (newState) => {
           try {
@@ -93,7 +95,7 @@ export default class EntityHistoryManager {
             Logger.warn(`[EntityHistoryManager] Invalid history end state "${newState}" for ${this.entity.id}`, e);
           }
         }
-      );
+      ));
     } else {
       Logger.debug(`[EntityHistoryManager] Using history end config for ${this.entity.id}`);
       this.currentHistoryEnd = this.entity.config.historyEnd;
@@ -194,6 +196,10 @@ export default class EntityHistoryManager {
       this._updateTimeout = null;
     }
     this.entity.map?.off?.("zoomend", this.update, this);
+    // Without this a change of the date range or a linked entity would load the
+    // history of an entity that is no longer on the map.
+    this._removeListeners.forEach((remove) => remove?.());
+    this._removeListeners = [];
     this.historyService.unsubscribeEntity(this.entity.id);
 
     if (this.historyLayerGroup) {

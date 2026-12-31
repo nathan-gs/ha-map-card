@@ -261,6 +261,24 @@ describe('EntityHistoryManager', () => {
     });
   });
 
+  describe('cleanup', () => {
+    it('removes its listeners from the date range and linked entity services', () => {
+      const remove = { range: jest.fn(), start: jest.fn(), end: jest.fn() };
+      entityHistoryManager.dateRangeManager.onDateRangeChange = jest.fn(() => remove.range);
+      entityHistoryManager.linkedEntityService.onStateChange = jest.fn((id) => remove[id]);
+      entity.config.historyStartEntity = 'start';
+      entity.config.historyEndEntity = 'end';
+      entityHistoryManager.setupListeners();
+
+      entityHistoryManager.cleanup();
+      entityHistoryManager.cleanup();
+
+      expect(remove.range).toHaveBeenCalledTimes(1);
+      expect(remove.start).toHaveBeenCalledTimes(1);
+      expect(remove.end).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('update guard', () => {
     it('does nothing when historyLayerGroup is null', () => {
       entityHistoryManager.historyLayerGroup = null;

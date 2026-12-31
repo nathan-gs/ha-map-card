@@ -8,6 +8,8 @@ export default class HaLinkedEntityService {
   hass;
   connections = {};
   listeners = {};
+  /** Last state received per entity, for listeners that are added later. */
+  states = {};
   
   constructor(hass) {
     // Store ref to HASS
@@ -37,6 +39,8 @@ export default class HaLinkedEntityService {
 
             Logger.debug(`[HaLinkedEntityService] ${entity} state updated to ${state}`);
 
+            this.states[entity] = state;
+
             // Hit callback for all listeners listing to entities changes
             if (this.listeners[entity] && this.listeners[entity].length > 0) {
               this.listeners[entity].forEach(function(callback) {
@@ -56,11 +60,18 @@ export default class HaLinkedEntityService {
         Logger.warn(`[HaLinkedEntityService] Subscription failed for ${entity}`, error);
         if (this.connections[entity] === connection) {
           delete this.connections[entity];
+          delete this.states[entity];
         }
       });
   }
 
-  // Register listener
+  /**
+   * Register listener. It is called with the current state, once that is known,
+   * and with every change.
+   * @param {string} entity
+   * @param {(state: string|number) => void} method
+   * @returns {() => void} removes the listener
+   */
   onStateChange(entity, method) {
     // Setup connection if we need it.
     this.setUpConnection(entity);
@@ -70,6 +81,23 @@ export default class HaLinkedEntityService {
 
     // Add callback
     this.listeners[entity].push(method);
+
+    // Home Assistant sends the current state only once, when the connection is
+    // made. A listener added after that gets it from here, but not right away,
+    // so that the caller can finish its setup first.
+    if (entity in this.states) {
+      Promise.resolve().then(() => {
+        if (this.listeners[entity]?.includes(method)) {
+          method(this.states[entity]);
+        }
+      });
+    }
+
+    return () => {
+      if (this.listeners[entity]) {
+        this.listeners[entity] = this.listeners[entity].filter((listener) => listener !== method);
+      }
+    };
   }
 
   disconnect() {
@@ -80,6 +108,7 @@ export default class HaLinkedEntityService {
     }
 
     this.connections = {};
+    this.states = {};
     Logger.debug("[HaLinkedEntityService] Disconnecting");
   }
 }

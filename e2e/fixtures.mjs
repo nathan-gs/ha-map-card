@@ -83,6 +83,8 @@ export const test = base.extend({
       // entities, as entity id -> { state, attributes }.
       mountCard: (config, states) =>
         page.evaluate(([c, s]) => window.fakeHomeAssistant.mountCard(c, s), [config, states]),
+      // Changes the state of entities: entity id -> new state.
+      setStates: (changes) => page.evaluate((c) => window.fakeHomeAssistant.setStates(c), changes),
       // The messages the card subscribed to, as a promise.
       subscriptions: () => page.evaluate(() => window.fakeHomeAssistant.subscriptions),
     });

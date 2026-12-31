@@ -38,6 +38,38 @@ describe("HaLinkedEntityService", () => {
     expect(service.listeners).toEqual({});
   });
 
+  it("tells a listener that is added later the current state, unless it is removed", async () => {
+    let onMessage;
+    const hass = {
+      connection: {
+        subscribeMessage: jest.fn((cb) => {
+          onMessage = cb;
+          return Promise.resolve(() => {});
+        }),
+      },
+    };
+    const service = new HaLinkedEntityService(hass);
+    const first = jest.fn();
+    const removeFirst = service.onStateChange("input_select.range", first);
+    onMessage({ a: { "input_select.range": { s: "today" } } });
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const late = jest.fn();
+    const removed = jest.fn();
+    service.onStateChange("input_select.range", late);
+    service.onStateChange("input_select.range", removed)();
+    expect(late).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(late.mock.calls).toEqual([["today"]]);
+    expect(removed).not.toHaveBeenCalled();
+    expect(first).toHaveBeenCalledTimes(1);
+
+    removeFirst();
+    onMessage({ c: { "input_select.range": { "+": { s: "week" } } } });
+    expect(late).toHaveBeenLastCalledWith("week");
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores partial change messages without '+' or state without crashing", () => {
     let onMessage;
     const hass = {

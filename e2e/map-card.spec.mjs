@@ -152,6 +152,37 @@ test("draws history with history_line_width in pixels or in meters", async ({ pa
   await expect(shapes(page, "blue")).toHaveAttribute("stroke-width", "5");
 });
 
+test("loads the history of an entity that is shown later, until it is hidden", async ({ page, homeAssistant }) => {
+  const history = { history_start: "input_number.hours" };
+  await homeAssistant.mountCard({
+    ...baseConfig,
+    entities: [
+      { entity: "device_tracker.mower", ...history },
+      { entity: "device_tracker.car", ...history, conditions: [{ condition: "state", entity: "input_boolean.car", state: "on" }] },
+    ],
+  }, {
+    ...states,
+    "input_number.hours": { state: "2", attributes: {} },
+    "input_boolean.car": { state: "off", attributes: {} },
+  });
+  const markers = page.locator("map-card map-card-entity-marker");
+  const requests = async (entityId) => (await homeAssistant.subscriptions())
+    .filter((message) => message.type === "history/stream" && message.entity_ids.includes(entityId)).length;
+
+  await expect.poll(() => requests("device_tracker.mower")).toBe(1);
+  expect(await requests("device_tracker.car")).toBe(0);
+
+  await homeAssistant.setStates({ "input_boolean.car": "on" });
+  await expect(markers).toHaveCount(2);
+  await expect.poll(() => requests("device_tracker.car")).toBe(1);
+
+  await homeAssistant.setStates({ "input_boolean.car": "off" });
+  await expect(markers).toHaveCount(1);
+  await homeAssistant.setStates({ "input_number.hours": "5" });
+  await expect.poll(() => requests("device_tracker.mower")).toBe(2);
+  expect(await requests("device_tracker.car")).toBe(1);
+});
+
 test("styles GeoJSON features by their simplestyle properties", async ({ page, homeAssistant }) => {
   const square = (west, south) => ({
     type: "Polygon",

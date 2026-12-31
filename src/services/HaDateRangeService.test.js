@@ -39,6 +39,30 @@ describe("HaDateRangeService", () => {
     expect(service.listeners).toEqual([]);
   });
 
+  it("tells a listener that is added later the current range, unless it is removed", async () => {
+    let emit;
+    const hass = { connection: { _energy: { subscribe: (cb) => { emit = cb; return () => {}; } } } };
+    const service = new HaDateRangeService(hass);
+    const first = jest.fn();
+    const removeFirst = service.onDateRangeChange(first);
+    const range = { start: new Date(2026, 0, 1), end: new Date(2026, 0, 2) };
+    emit(range);
+
+    const late = jest.fn();
+    const removed = jest.fn();
+    service.onDateRangeChange(late);
+    service.onDateRangeChange(removed)();
+    expect(late).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(late.mock.calls).toEqual([[range]]);
+    expect(removed).not.toHaveBeenCalled();
+
+    removeFirst();
+    emit({ ...range });
+    expect(late).toHaveBeenCalledTimes(2);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("prefers panel-specific _energy_<panelUrl> collection when present", () => {
     const generic = { subscribe: jest.fn() };
     const panelSpecific = { subscribe: jest.fn() };
