@@ -5,8 +5,10 @@ import TileLayerConfig from "../configs/TileLayerConfig.js";
 import {
   CONTEXT_RESTORE_GRACE,
   MAX_WEBGL_CONTEXTS,
+  acquireWebGLOverlaySlot,
   createBaseLayer,
   loadStyle,
+  releaseWebGLOverlaySlot,
   resetWebGL2SupportCache,
   resolveWorkerRequest,
   supportsWebGL2,
@@ -965,6 +967,96 @@ describe("BaseLayer", () => {
       } finally {
         globalThis.IntersectionObserver = origIO;
       }
+    });
+
+    describe("after it was suspended off-screen", () => {
+      const settle = () => new Promise((r) => setTimeout(r, 0));
+      const origIO = globalThis.IntersectionObserver;
+      let scroll, mounted, urlResolver, version;
+
+      const mount = async (style) => {
+        const map = createMockMap();
+        map.getContainer = () => document.createElement("div");
+        urlResolver = createMockUrlResolver();
+        urlResolver.resolveUrl = (url) => url.replace("{{ states('sensor.version') }}", version);
+        const handle = createBaseLayer({
+          map,
+          vectorStyle: new VectorStyleConfig(style),
+          tileLayer: defaultTileLayer,
+          urlResolver,
+          createVectorLayerFn: ({ style: { url } }) => {
+            const layer = createMockGlLayer();
+            mounted.push([url]);
+            layer._glMap.setStyle.mockImplementation((next) => mounted.at(-1).push(next.url));
+            return layer;
+          },
+        });
+        await handle.ready;
+        return handle;
+      };
+      const suspend = () => {
+        scroll([{ isIntersecting: false }]);
+        for (let i = 0; i < MAX_WEBGL_CONTEXTS; i++) {
+          acquireWebGLOverlaySlot();
+        }
+        releaseWebGLOverlaySlot();
+      };
+
+      beforeEach(() => {
+        mockWebGL2(true);
+        mounted = [];
+        version = "v1";
+        // The style is its own URL, to tell them apart.
+        globalThis.fetch = jest.fn(async (url) => ({ ok: true, json: async () => ({ version: 8, url }) }));
+        globalThis.IntersectionObserver = jest.fn((cb) => {
+          scroll = cb;
+          return { observe: jest.fn(), disconnect: jest.fn() };
+        });
+      });
+
+      afterEach(() => {
+        globalThis.IntersectionObserver = origIO;
+      });
+
+      it("comes back in the dark mode it was switched to", async () => {
+        const handle = await mount("ha");
+        handle.setDarkMode(true);
+        await settle();
+        expect(mounted).toEqual([["/static/map/light.json", "/static/map/dark.json"]]);
+
+        suspend();
+        scroll([{ isIntersecting: true }]);
+        await settle();
+        expect(mounted[1]).toEqual(["/static/map/dark.json"]);
+      });
+
+      it("comes back in dark mode when the style was still loading", async () => {
+        const handle = await mount("ha");
+        handle.setDarkMode(true);
+        suspend();
+        await settle();
+        scroll([{ isIntersecting: true }]);
+        await settle();
+        expect(mounted).toEqual([["/static/map/light.json"], ["/static/map/dark.json"]]);
+      });
+
+      it("reloads a style whose template changed in the meantime", async () => {
+        await mount("/styles/{{ states('sensor.version') }}.json");
+        suspend();
+        version = "v2";
+        urlResolver._registered[0].layer.setUrl("/styles/v2.json");
+        scroll([{ isIntersecting: true }]);
+        await settle();
+        expect(mounted.map((styles) => styles.at(-1))).toEqual(["/styles/v1.json", "/styles/v2.json"]);
+
+        // Only once
+        const { length } = mounted[1];
+        suspend();
+        scroll([{ isIntersecting: true }]);
+        await settle();
+        expect(mounted[2]).toEqual(["/styles/v2.json"]);
+        expect(mounted[1]).toHaveLength(length);
+      });
     });
 
     it("applies mapStyle presets (fetching dark base for dark-only neon and transforming layers)", async () => {
