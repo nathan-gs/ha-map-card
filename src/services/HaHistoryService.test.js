@@ -69,7 +69,7 @@ describe("HaHistoryService", () => {
           }),
         },
       };
-      jest.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
       const received = [];
       new HaHistoryService(hass).subscribe("person.a", new Date(), undefined, (entry) => received.push(entry), true);
 
@@ -86,6 +86,7 @@ describe("HaHistoryService", () => {
       expect(received).toHaveLength(1);
       expect(received[0].latitude).toBe(0);
       expect(received[0].longitude).toBe(0);
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it("unsubscribes all entities on unsubscribe() and clears connection on rejection", async () => {

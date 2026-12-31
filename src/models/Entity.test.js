@@ -3,6 +3,7 @@ import Entity, { exportedMarkerParts } from './Entity.js';
 import L from 'leaflet';
 import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import TimelineEntry from './TimelineEntry.js';
+import Logger from '../util/Logger.js';
 
 jest.mock('./Circle.js');
 jest.mock('../util/Logger.js');
@@ -220,7 +221,10 @@ describe('Entity class', () => {
       hass.states['test-entity'].attributes = {};
 
       const entity = new Entity(entityConfig, hass, jest.fn(), jest.fn(), jest.fn(), jest.fn(), false);
+      Logger.warn.mockClear();
       expect(entity.latLng).toBeNull();
+      expect(entity.latLng).toBeNull();
+      expect(Logger.warn).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the last drawn position when the entity becomes unknown', () => {

@@ -101,6 +101,12 @@ export default class Entity {
    * @type {Array<() => void>}
    */
   _templateUnsubs = [];
+  /**
+   * Whether the log already says that there is no position.
+   * @private
+   * @type {boolean}
+   */
+  _warnedNoPosition = false;
 
   constructor(config, hass, map, historyService, dateRangeManager, linkedEntityService, darkMode) {
     this.config = config;
@@ -219,7 +225,11 @@ export default class Entity {
       return new LatLng(this.config.fallbackX, this.config.fallbackY);
     }
 
-    Logger.warn("Entity: " + this.id + " has no latitude & longitude; skipping marker");
+    // Asked for several times with every state change in Home Assistant.
+    if (!this._warnedNoPosition) {
+      this._warnedNoPosition = true;
+      Logger.warn("Entity: " + this.id + " has no latitude & longitude; skipping marker");
+    }
     return null;
   }
 
