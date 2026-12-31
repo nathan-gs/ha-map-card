@@ -55,6 +55,11 @@ export default class HaHistoryService {
 
       const sub = this.hass.connection.subscribeMessage(
         (message) => {
+          // Messages can still come in after unsubscribing, until Home Assistant
+          // has handled that. They would mix the previous range into this one.
+          if (this.connection[entityId] !== sub) {
+            return;
+          }
           // entities providing results
           Object.entries(message?.states ?? {}).forEach(([messageEntityId, value]) => {
             // Each entity can return own results

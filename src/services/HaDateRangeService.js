@@ -11,6 +11,8 @@ export default class HaDateRangeService {
   // Give up if not found.
   TIMEOUT = 10000;
   listeners = [];
+  /** Last date range received, for listeners that are added later. */
+  range = null;
   pollStartAt;
 
   connection;
@@ -33,6 +35,7 @@ export default class HaDateRangeService {
   onConnect(energyCollection) {
     this.connection = energyCollection.subscribe(collection => { 
         Logger.debug("[HaDateRangeService] date range changed");
+        this.range = collection;
         this.listeners.forEach(function(callback) { 
           callback(collection); 
         }); 
@@ -64,9 +67,28 @@ export default class HaDateRangeService {
       }
   };
 
-  // Register listener
+  /**
+   * Register listener. It is called with the current date range, once that is
+   * known, and with every change.
+   * @param {(range: {start: Date, end: Date}) => void} method
+   * @returns {() => void} removes the listener
+   */
   onDateRangeChange(method) {
     this.listeners.push(method);
+
+    // The date picker only reports changes from here on. Not right away, so
+    // that the caller can finish its setup first.
+    if (this.range) {
+      Promise.resolve().then(() => {
+        if (this.listeners.includes(method)) {
+          method(this.range);
+        }
+      });
+    }
+
+    return () => {
+      this.listeners = this.listeners.filter((listener) => listener !== method);
+    };
   }
 
   disconnect(){
@@ -76,6 +98,7 @@ export default class HaDateRangeService {
        this._pollTimeout = null;
      }
      this.listeners = [];
+     this.range = null;
      // Unsub
      if(this.connection) this.connection();
      Logger.debug("[HaDateRangeService] Disconnecting");

@@ -102,6 +102,27 @@ describe("HaHistoryService", () => {
       await Promise.resolve();
       expect(unsub).toHaveBeenCalledTimes(1);
     });
+    it("ignores messages of a subscription that was replaced or ended", () => {
+      const onMessage = [];
+      const hass = makeHass();
+      hass.connection.subscribeMessage = jest.fn((cb) => {
+        onMessage.push(cb);
+        return Promise.resolve(() => {});
+      });
+      const at = (latitude) => ({ states: { "person.a": [{ lu: 1700000000, a: { latitude, longitude: 3 } }] } });
+      const received = [];
+      const service = new HaHistoryService(hass);
+      service.subscribe("person.a", new Date(), undefined, (entry) => received.push(entry.latitude), true);
+      onMessage[0](at(1));
+      service.subscribe("person.a", new Date(), undefined, (entry) => received.push(entry.latitude), true);
+      onMessage[0](at(2));
+      onMessage[1](at(3));
+      service.unsubscribeEntity("person.a");
+      onMessage[1](at(4));
+
+      expect(received).toEqual([1, 3]);
+    });
+
     it("does not clobber a newer subscription when a superseded subscription rejects", async () => {
       let rejectFirst;
       const firstSub = new Promise((_, rej) => { rejectFirst = rej; });
