@@ -135,6 +135,12 @@ export default class HaMapUtilities {
     return Boolean(map._animatingZoom || map.touchZoom?._zooming);
   }
 
+  // A map shows nothing until it is given a center and a zoom, and Leaflet
+  // throws when asked for its bounds. It has no public flag for this either.
+  static hasView(map) {
+    return Boolean(map._loaded);
+  }
+
   static getEntityHistoryDate(state, suffix) {
       // A number can have decimals, such as the "5.0" of an input_number.
       if (!isNaN(state)) {

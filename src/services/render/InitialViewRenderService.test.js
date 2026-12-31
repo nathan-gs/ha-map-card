@@ -1,5 +1,7 @@
-import { jest, describe, it, expect } from '@jest/globals';
+import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import L from "leaflet";
 import InitialViewRenderService from "./InitialViewRenderService";
+import Logger from "../../util/Logger.js";
 
 describe("InitialViewRenderService", () => {
   describe("render", () => {
@@ -90,6 +92,69 @@ describe("InitialViewRenderService", () => {
 
       service.setup();
       expect(entitiesRenderService.setInitialView).toHaveBeenCalledTimes(1);
+    });
+
+    describe("without a position to go to", () => {
+      const at = (latitude, longitude) => ({ states: { "person.alice": { attributes: { latitude, longitude } } } });
+      const unknown = { states: { "person.alice": { attributes: {} } } };
+      let map, points, entitiesRenderService;
+
+      const setup = (config, hass) => {
+        const service = new InitialViewRenderService(map, { zoom: 14, ...config }, hass, entitiesRenderService);
+        service.setup();
+        return service;
+      };
+
+      beforeEach(() => {
+        const container = document.createElement("div");
+        Object.defineProperties(container, { clientWidth: { value: 400 }, clientHeight: { value: 400 } });
+        map = L.map(container, { attributionControl: false });
+        points = [[1, 2], [3, 4]];
+        entitiesRenderService = {
+          setInitialView: jest.fn(() => points.length > 0 && map.fitBounds(points, { animate: false })),
+        };
+        jest.spyOn(Logger, "warn").mockImplementation(() => {});
+      });
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("fits the entities, and goes to focusEntity once it has a position", () => {
+        const service = setup({ focusEntity: "person.alice" }, unknown);
+        const warnings = () => map.getContainer().querySelector(".leaflet-control-attribution")?.textContent ?? "";
+        expect(map.getCenter().lat).toBeCloseTo(2, 1);
+        expect(warnings()).toContain("Focus entity: person.alice has no location");
+
+        // Nothing new: leave the map where it is, the user may have moved it
+        service.render(unknown);
+        expect(entitiesRenderService.setInitialView).toHaveBeenCalledTimes(1);
+        expect(Logger.warn).toHaveBeenCalledTimes(1);
+
+        service.render(at(50, 60));
+        expect(map.getCenter()).toMatchObject({ lat: 50, lng: 60 });
+        expect(map.getZoom()).toBe(14);
+        expect(warnings()).toBe("");
+
+        // From here on it is the initial view, not a follow
+        service.render(at(51, 61));
+        expect(map.getCenter()).toMatchObject({ lat: 50, lng: 60 });
+      });
+
+      it("fits the entities once there are any", () => {
+        points = [];
+        const service = setup({}, unknown);
+        service.render(unknown);
+        expect(map.getZoom()).toBeUndefined();
+
+        points = [[1, 2], [3, 4]];
+        service.render(unknown);
+        expect(map.getCenter().lat).toBeCloseTo(2, 1);
+
+        entitiesRenderService.setInitialView.mockClear();
+        service.render(unknown);
+        expect(entitiesRenderService.setInitialView).not.toHaveBeenCalled();
+      });
     });
 
     it("throws descriptive errors when focusEntity is missing or has no coordinates", () => {

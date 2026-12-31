@@ -13,6 +13,12 @@ export default class InitialViewRenderService {
   map;
   /** @type {ResizeObserver|null} */
   _resizeObserver = null;
+  /**
+   * Whether the view still has to be set: focus_entity has no position yet, or
+   * there was nothing to fit the map to.
+   * @type {boolean}
+   */
+  _isViewPending = false;
 
   constructor(map, config, hass, entitiesRenderService) {
     this.map = map;
@@ -62,9 +68,19 @@ export default class InitialViewRenderService {
   }
 
   _applyInitialView() {
-    const latLng = this.getConfiguredLatLong(this.config, this.hass);
-    
+    let latLng = null;
+    try {
+      latLng = this.getConfiguredLatLong(this.config, this.hass);
+    } catch (e) {
+      // A device tracker can be without a position for a while, for example
+      // after a restart of Home Assistant. Fit the entities until it has one.
+      Logger.warn("[InitialViewRenderService] Unable to focus on " + this.config.focusEntity, e);
+      HaMapUtilities.renderWarningOnMap(this.map, this._focusWarning);
+    }
+
     if (latLng) {
+      this._isViewPending = false;
+      HaMapUtilities.removeWarningOnMap(this.map, this._focusWarning);
       Logger.debug("[InitialViewRenderService] Setting up initial view to " + latLng);
       if (typeof this.entitiesRenderService?.runAutoFit === 'function') {
         this.entitiesRenderService.runAutoFit(() => {
@@ -75,12 +91,30 @@ export default class InitialViewRenderService {
       }
       return;
     }
+    this._fitEntities();
+  }
+
+  _fitEntities() {
     this.entitiesRenderService.setInitialView();
+    this._isViewPending = Boolean(this.config.focusEntity) || !HaMapUtilities.hasView(this.map);
+  }
+
+  get _focusWarning() {
+    return `Focus entity: ${this.config.focusEntity} has no location`;
   }
 
   render(hass) {
     if (hass) {
       this.hass = hass;
+    }
+    // While there is an observer, the map has no size yet to set a view with.
+    if (!this._isViewPending || this._resizeObserver) {
+      return;
+    }
+    if (this.config.focusEntity && HaMapUtilities.getEntityLatLng(this.config.focusEntity, this.hass?.states)) {
+      this._applyInitialView();
+    } else if (!HaMapUtilities.hasView(this.map)) {
+      this._fitEntities();
     }
   }
 

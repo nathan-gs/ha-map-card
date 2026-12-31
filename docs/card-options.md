@@ -24,7 +24,7 @@ entities:
 |------|---------|------|
 | `x` | | Latitude of the map centre. |
 | `y` | | Longitude of the map centre. |
-| `focus_entity` | | Entity to centre the map on. |
+| `focus_entity` | | Entity to centre the map on. While it has no location, the map fits the entities instead. |
 | `zoom` | 12 | The zoom level when `x`/`y` or `focus_entity` is set. When the map fits the entities instead, a `zoom` you set is the closest it will zoom in. |
 | `focus_follow` | none | `none`, `refocus`, `contains`, or `zoom`. `zoom` keeps the map centered on `focus_entity` / `[x, y]` and adjusts only the zoom level to fit tracked entities. Some people call this the `Autofit` feature. When active, a pause/resume button appears below the zoom controls to manually pause and resume auto-fit. |
 | `focus_follow_pause` | 0 | Number of seconds to suspend `focus_follow` after the user pans (mouse down/drag) or zooms the map. `0` disables pausing. |

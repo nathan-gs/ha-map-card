@@ -773,7 +773,7 @@ export default class EntitiesRenderService {
 
     // If not, get bounds of all markers rendered
     const bounds = (new LatLngBounds(points)).pad(0.1);
-    if(this.focusFollowConfig.isContains) {
+    if(this.focusFollowConfig.isContains && HaMapUtilities.hasView(this.map)) {
       if(this.map.getBounds().contains(bounds)) {
         return;
       }
