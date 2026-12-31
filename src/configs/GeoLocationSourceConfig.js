@@ -75,6 +75,7 @@ export default class GeoLocationSourceConfig {
       {
         historyStart: entityDefaults.historyStart ?? null,
         historyEnd: entityDefaults.historyEnd ?? null,
+        historyColorGradient: entityDefaults.historyColorGradient ?? null,
         dateRangeManagerEnabled: Boolean(entityDefaults.dateRangeManagerEnabled),
       }
     );

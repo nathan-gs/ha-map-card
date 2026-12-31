@@ -1,4 +1,5 @@
 import GeoLocationSourceConfig from "./GeoLocationSourceConfig.js";
+import ColorGradient from "../util/ColorGradient.js";
 import { describe, expect, it } from "@jest/globals";
 
 describe("GeoLocationSourceConfig", () => {
@@ -69,6 +70,7 @@ describe("GeoLocationSourceConfig", () => {
       historyStart: null,
       historyEnd: "now",
       dateRangeManagerEnabled: false,
+      historyColorGradient: ["yellow", "red"],
     });
 
     expect(entityCfg.id).toBe("geo_location.lightning_1");
@@ -76,5 +78,6 @@ describe("GeoLocationSourceConfig", () => {
     expect(entityCfg.size).toBe(16);
     expect(entityCfg.color).toBe("#ffeb3b");
     expect(entityCfg.focusOnFit).toBe(false);
+    expect(entityCfg.historyColorGradient).toEqual(ColorGradient.fromConfig(["yellow", "red"]));
   });
 });
