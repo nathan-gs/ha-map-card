@@ -64,7 +64,8 @@ export default class HaHistoryService {
                 Logger.debug("[HaHistoryService]: received new msg for entity id: " + messageEntityId + " for entity: " + entityId);
                 f(new TimelineEntry(new Date(state.lu * 1000), entityId, messageEntityId, state));
               } else {
-                Logger.warn("[HaHistoryService]: received new msg without latitude/longitude for entity id: " + entityId);
+                // Common: a tracker that was unavailable or only knew its zone
+                Logger.debug("[HaHistoryService]: received new msg without latitude/longitude for entity id: " + entityId);
               }
             });
           });
