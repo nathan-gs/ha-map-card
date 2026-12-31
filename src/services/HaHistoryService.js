@@ -27,10 +27,15 @@ export default class HaHistoryService {
       trackerEntityIds = [entityId];
       Logger.debug("[HaHistoryService]: tracking entity: " + entityId);
     } else {
-      // Use the entity's device trackers if available
+      // Use the entity's device trackers if available. Not for a zone: its
+      // device_trackers are the ones inside it right now, and following those
+      // moves the zone to one of its visitors (#307).
+      const deviceTrackers = entityId.startsWith("zone.")
+        ? []
+        : this.hass.states[entityId]?.attributes?.device_trackers ?? [];
       // Copy: pushing onto the attribute array would mutate the hass state
       // object and add the entity again on every subscribe.
-      trackerEntityIds = [...(this.hass.states[entityId]?.attributes?.device_trackers ?? []), entityId];
+      trackerEntityIds = [...deviceTrackers, entityId];
       Logger.debug("[HaHistoryService]: tracking following entities " + trackerEntityIds + " for entity: " + entityId);
     }
 

@@ -20,6 +20,11 @@ const states = {
     state: "home",
     attributes: at(-0.001, 0.002, { friendly_name: "Ben", device_trackers: ["device_tracker.ben_phone"] }),
   },
+  // A zone lists the trackers that are inside it.
+  "zone.home": {
+    state: "1",
+    attributes: at(0, -0.001, { friendly_name: "Home", radius: 50, device_trackers: ["device_tracker.mower"] }),
+  },
   "device_tracker.anna_phone": { state: "home", attributes: at(0.001, 0.002, { friendly_name: "Anna's phone" }) },
   "device_tracker.ben_phone": { state: "home", attributes: at(-0.001, 0.002, { friendly_name: "Ben's phone" }) },
 };
@@ -158,22 +163,24 @@ test("styles GeoJSON features by their simplestyle properties", async ({ page, h
   await expect(icon).toHaveAttribute("style", /rotate\(90deg\)/);
 });
 
-test("asks for the history of a person alone with use_base_entity_only", async ({ homeAssistant }) => {
+test("asks for the history of a zone, and of a person with use_base_entity_only, without their trackers", async ({ homeAssistant }) => {
   const history = { history_start: "1 hour ago" };
   await homeAssistant.mountCard({
     ...baseConfig,
     entities: [
       { entity: "person.anna", ...history, use_base_entity_only: true },
       { entity: "person.ben", ...history },
+      { entity: "zone.home", ...history },
     ],
   }, states);
 
   const requested = async () => (await homeAssistant.subscriptions())
     .filter((message) => message.type === "history/stream")
     .map((message) => message.entity_ids);
-  await expect.poll(requested).toHaveLength(2);
+  await expect.poll(requested).toHaveLength(3);
   expect(await requested()).toEqual(expect.arrayContaining([
     ["person.anna"],
     ["device_tracker.ben_phone", "person.ben"],
+    ["zone.home"],
   ]));
 });
