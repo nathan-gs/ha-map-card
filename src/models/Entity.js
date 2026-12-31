@@ -137,6 +137,16 @@ export default class Entity {
     return this.currentTimelineEntry?.state.a ?? this.hass.states[this.id]?.attributes ?? {};
   }
 
+  /**
+   * The attributes as they are now. `attributes` has those of the latest
+   * history entry, once there is one.
+   * @private
+   * @returns {{[key: string]: object}}
+   */
+  get _liveAttributes() {
+    return this.hass?.states?.[this.id]?.attributes ?? this.attributes;
+  }
+
   /** 
    * @private 
    * @returns {string}
@@ -144,7 +154,7 @@ export default class Entity {
   get picture() {
     // If no configured picture, fallback to entity picture
     const picture = this._resolveConfigTemplate(this.config.picture, this._renderedPictureTemplate)
-      ?? this.attributes.entity_picture;
+      ?? this._liveAttributes.entity_picture;
     // Skip if neither found and return null
     return picture ? this.hass.hassUrl(picture) : null;
   }
@@ -436,7 +446,7 @@ export default class Entity {
 
   get icon() {
     return this._resolveConfigTemplate(this.config.icon, this._renderedIconTemplate)
-      ?? this.attributes.icon;
+      ?? this._liveAttributes.icon;
   }
 
   /**
@@ -626,7 +636,9 @@ export default class Entity {
         if (this._markerEl.rotation !== nextRotation) {
           this._markerEl.rotation = nextRotation;
         }
-        if (hasTemplate(this.config.icon) || hasTemplate(this.config.picture)) {
+        const stateObj = this.hass?.states?.[this.id];
+        if (stateObj !== this._lastIconState || hasTemplate(this.config.icon) || hasTemplate(this.config.picture)) {
+          this._lastIconState = stateObj;
           this._syncMarkerIconAndPicture();
         }
       }

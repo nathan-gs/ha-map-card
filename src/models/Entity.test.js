@@ -781,6 +781,36 @@ describe('Entity templated icon and picture (#134)', () => {
     expect(entity._markerEl.picture).toBe('https://ha.local/local/fallback.png');
   });
 
+  it('updates the marker in place when the icon or picture of the entity itself changes', () => {
+    const at = (attributes) => ({
+      states: { 'sensor.scooter': { state: '50', attributes: { friendly_name: 'Scooter', latitude: 51.2, longitude: 3.6, ...attributes } } },
+      hassUrl: jest.fn((url) => `https://ha.local${url}`),
+    });
+    const localMap = { distance: jest.fn(() => 0), getZoom: jest.fn(() => 14), whenReady: jest.fn() };
+    const localHass = at({ icon: 'mdi:battery-50', entity_picture: '/api/1?token=a' });
+    const entity = new Entity({ ...baseConfig, id: 'sensor.scooter', display: 'marker' }, localHass, localMap, {}, {}, {}, false);
+    entity.createMapMarker = jest.fn(() => {
+      entity._markerEl = { icon: entity.icon, picture: entity.picture };
+      return { addTo: jest.fn(), remove: jest.fn(), setLatLng: jest.fn(), bindTooltip: jest.fn() };
+    });
+    entity.setup();
+    // History can end in the past, with the attributes of that time
+    entity.react(new TimelineEntry(new Date(), 'sensor.scooter', 'sensor.scooter', {
+      a: { latitude: 51.2, longitude: 3.6, icon: 'mdi:battery-90', entity_picture: '/api/1?token=old' },
+    }));
+
+    entity.hass = at({ icon: 'mdi:battery-40', entity_picture: '/api/1?token=b' });
+    entity.update();
+    expect(entity.createMapMarker).toHaveBeenCalledTimes(1);
+    expect(entity._markerEl).toMatchObject({ icon: 'mdi:battery-40', picture: 'https://ha.local/api/1?token=b' });
+
+    // Nothing to look up again while the entity stays the same
+    const sync = jest.spyOn(entity, '_syncMarkerIconAndPicture');
+    entity.hass = { ...entity.hass };
+    entity.update();
+    expect(sync).not.toHaveBeenCalled();
+  });
+
   it('subscribes via HA render_template for full Jinja2 icon/picture templates and unsubscribes on cleanup', async () => {
     const callbacks = [];
     const unsubSpies = [jest.fn(), jest.fn()];
