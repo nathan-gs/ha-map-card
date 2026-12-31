@@ -3,6 +3,7 @@ import Logger from "../util/Logger.js";
 import GeoJsonConfig from "../configs/GeoJsonConfig.js";
 import { decodePolylineToGeoJson } from "../util/PolylineDecoder.js";
 import { styleOptions, STYLE_PROPERTIES } from "../util/SimpleStyle.js";
+import { escapeHtml } from "../util/Html.js";
 /** @typedef {import('./Entity').default} Entity */
 
 export default class GeoJson {
@@ -181,12 +182,6 @@ export default class GeoJson {
    * @returns {string}
    */
   _createTooltipContent(properties) {
-    const escapeHtml = (val) => String(val)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
     // Create a simple tooltip from properties
     const entries = Object.entries(properties)
       .filter(([key, value]) => value !== null && value !== undefined && !STYLE_PROPERTIES.has(key))

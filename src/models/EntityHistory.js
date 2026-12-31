@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import TimelineEntry from './TimelineEntry';
 import { Polyline, CircleMarker } from 'leaflet';
+import { escapeHtml } from '../util/Html';
 /** @typedef {import('../util/ColorGradient').default} ColorGradient */
 
 // Gradual opacity / color gradient is drawn in this many steps, one polyline
@@ -115,7 +116,7 @@ export default class EntityHistory {
               fillOpacity: o,
               interactive: true,
             }
-          ).bindTooltip(`${this.entityTitle} ${entry.timestamp.toLocaleString(undefined, dateOptions)}`, {direction: 'top'});
+          ).bindTooltip(`${escapeHtml(this.entityTitle)} ${entry.timestamp.toLocaleString(undefined, dateOptions)}`, {direction: 'top'});
           this._dotsByEntry.set(entry, dot);
           created.push(dot);
         } else {

@@ -154,7 +154,7 @@ describe("MapCardEntityBadge", () => {
     const renderedImageOnly = elImageOnly.render();
     expect(renderedImageOnly).toContain("image-only");
     expect(hass.hassUrl).toHaveBeenCalledWith("/local/custom.png");
-    expect(renderedImageOnly).toContain("background-image:url(http://ha.local/local/custom.png)");
+    expect(renderedImageOnly).toContain('background-image:url("http://ha.local/local/custom.png")');
     expect(renderedImageOnly).not.toContain("<state-badge");
 
     const elEntityPic = makeBadgeEl({
