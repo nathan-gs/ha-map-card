@@ -1,4 +1,5 @@
 import EntityFilterConfig, { hasWildcard, compileEntityPattern } from "./EntityFilterConfig.js";
+import ColorGradient from "../util/ColorGradient.js";
 import Logger from "../util/Logger.js";
 import { describe, expect, it, jest, beforeEach } from "@jest/globals";
 
@@ -105,6 +106,17 @@ describe("EntityFilterConfig", () => {
       const bobCfg = cfg.toEntityConfig(2, "person.bob", { historyStart: null, historyEnd: "now" });
       expect(bobCfg.display).toBe("pill");
       expect(bobCfg.color).toBe("blue");
+    });
+
+    it("takes over the card's color gradient, unless the rule has its own", () => {
+      const cfg = new EntityFilterConfig({
+        include: ["person.*", { entity: "sensor.*", history_color_gradient: ["blue", "white"] }],
+      });
+      const defaults = { historyColorGradient: ["yellow", "red"] };
+      const person = cfg.toEntityConfig(0, "person.bob", defaults).historyColorGradient;
+      const sensor = cfg.toEntityConfig(1, "sensor.lift", defaults).historyColorGradient;
+      expect(person).toEqual(ColorGradient.fromConfig(["yellow", "red"]));
+      expect(sensor).toEqual(ColorGradient.fromConfig(["blue", "white"]));
     });
 
     it("ignores invalid/empty filter entries safely", () => {

@@ -240,3 +240,17 @@ test("asks for the history of a zone, and of a person with use_base_entity_only,
     ["zone.home"],
   ]));
 });
+
+test("colors the history of wildcard entities with the card's gradient", async ({ page, homeAssistant }) => {
+  await homeAssistant.mountCard({
+    ...baseConfig,
+    history_start: "2 hours ago",
+    history_color_gradient: ["#ff0000", "#ff0000"],
+    entities: ["device_tracker.mow*"],
+  }, states);
+
+  const lines = page.locator("map-card .leaflet-overlay-pane path[stroke]");
+  await expect(lines.first()).toBeAttached();
+  const colors = await lines.evaluateAll((all) => all.map((line) => line.getAttribute("stroke")));
+  expect([...new Set(colors)]).toEqual(["#ff0000"]);
+});
