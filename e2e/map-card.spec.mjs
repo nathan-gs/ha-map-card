@@ -122,20 +122,6 @@ test("draws history with history_line_width in pixels or in meters", async ({ pa
   await expect(shapes(page, "blue")).toHaveAttribute("stroke-width", "5");
 });
 
-test("colors the history of wildcard entities with the card's gradient", async ({ page, homeAssistant }) => {
-  await homeAssistant.mountCard({
-    ...baseConfig,
-    history_start: "2 hours ago",
-    history_color_gradient: ["#ff0000", "#ff0000"],
-    entities: ["device_tracker.mow*"],
-  }, states);
-
-  const lines = page.locator("map-card .leaflet-overlay-pane path[stroke]");
-  await expect(lines.first()).toBeAttached();
-  const colors = await lines.evaluateAll((all) => all.map((line) => line.getAttribute("stroke")));
-  expect([...new Set(colors)]).toEqual(["#ff0000"]);
-});
-
 test("styles GeoJSON features by their simplestyle properties", async ({ page, homeAssistant }) => {
   const square = (west, south) => ({
     type: "Polygon",
@@ -190,4 +176,18 @@ test("asks for the history of a person alone with use_base_entity_only", async (
     ["person.anna"],
     ["device_tracker.ben_phone", "person.ben"],
   ]));
+});
+
+test("colors the history of wildcard entities with the card's gradient", async ({ page, homeAssistant }) => {
+  await homeAssistant.mountCard({
+    ...baseConfig,
+    history_start: "2 hours ago",
+    history_color_gradient: ["#ff0000", "#ff0000"],
+    entities: ["device_tracker.mow*"],
+  }, states);
+
+  const lines = page.locator("map-card .leaflet-overlay-pane path[stroke]");
+  await expect(lines.first()).toBeAttached();
+  const colors = await lines.evaluateAll((all) => all.map((line) => line.getAttribute("stroke")));
+  expect([...new Set(colors)]).toEqual(["#ff0000"]);
 });
