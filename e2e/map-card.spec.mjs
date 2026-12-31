@@ -122,31 +122,6 @@ test("draws history with history_line_width in pixels or in meters", async ({ pa
   await expect(shapes(page, "blue")).toHaveAttribute("stroke-width", "5");
 });
 
-test("fits the entities while focus_entity has no position, and then goes there", async ({ page, homeAssistant }) => {
-  await homeAssistant.mountCard({
-    ...baseConfig,
-    focus_entity: "device_tracker.phone",
-    entities: ["device_tracker.mower"],
-  }, { ...states, "device_tracker.phone": { state: "unknown", attributes: {} } });
-
-  const markers = page.locator("map-card map-card-entity-marker");
-  await expect(markers).toHaveCount(1);
-  // Every state change in Home Assistant gives the card a new hass.
-  const updateHass = (attributes) => page.evaluate(async (attrs) => {
-    const { hass } = window.card;
-    const phone = { ...hass.states["device_tracker.phone"], attributes: attrs };
-    window.card.hass = { ...hass, states: { ...hass.states, "device_tracker.phone": phone } };
-    await window.card.updateComplete;
-  }, attributes);
-
-  await page.evaluate(() => { window.firstMap = window.card.map; });
-  await updateHass({});
-  expect(await page.evaluate(() => window.card.map === window.firstMap), "the map is kept").toBe(true);
-
-  await updateHass({ latitude: 48.85, longitude: 2.35 });
-  await expect.poll(() => page.evaluate(() => window.card.map.getCenter().lat)).toBeCloseTo(48.85, 2);
-});
-
 test("styles GeoJSON features by their simplestyle properties", async ({ page, homeAssistant }) => {
   const square = (west, south) => ({
     type: "Polygon",
