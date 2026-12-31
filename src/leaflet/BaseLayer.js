@@ -264,7 +264,10 @@ export function createBaseLayer({
   let contextLost = false;
   let visible = true;
   let suspended = false;
+  // The style to mount the layer with, when it comes back after a suspend.
   let cachedStyle = null;
+  // Whether a template in the style URL changed while there was no layer to update.
+  let reloadOnMount = false;
   let intersectionObserver = null;
   let templatesRegistered = false;
 
@@ -441,7 +444,8 @@ export function createBaseLayer({
       registerStyleTemplates(urlResolver, vectorStyle, () => applyStyle(requestedDarkMode, true));
     }
 
-    if (requestedDarkMode !== appliedDarkMode && supportsDarkSwitch()) {
+    if (reloadOnMount || (requestedDarkMode !== appliedDarkMode && supportsDarkSwitch())) {
+      reloadOnMount = false;
       applyStyle(requestedDarkMode, true);
     }
     return true;
@@ -454,6 +458,7 @@ export function createBaseLayer({
     const nextDarkMode = Boolean(newDarkMode);
     if (!vector) {
       requestedDarkMode = nextDarkMode;
+      reloadOnMount = reloadOnMount || forceReload;
       return;
     }
     if (!forceReload && (!supportsDarkSwitch() || nextDarkMode === requestedDarkMode)) {
@@ -464,9 +469,10 @@ export function createBaseLayer({
 
     loadStyled(requestedDarkMode, { bypassCache: forceReload })
       .then((style) => {
-        if (!destroyed && vector && request === latestRequest) {
-          appliedDarkMode = requestedDarkMode;
-          layer.getMaplibreMap()?.setStyle(style);
+        if (!destroyed && request === latestRequest) {
+          appliedDarkMode = nextDarkMode;
+          cachedStyle = style;
+          layer?.getMaplibreMap()?.setStyle(style);
         }
       })
       .catch((err) => {
