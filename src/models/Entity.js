@@ -7,6 +7,7 @@ import EntityConfig from "../configs/EntityConfig.js";
 import EntityHistoryManager from "./EntityHistoryManager.js";
 import TimelineEntry from "./TimelineEntry.js";
 import { hasTemplate, isSimpleTemplate, resolveSimpleTemplate, subscribeRenderTemplate } from "../util/TemplateResolver.js";
+import { escapeHtml } from "../util/Html.js";
 
 /**
  * Build an `exportparts` attribute value exposing generic and per-entity CSS
@@ -720,7 +721,7 @@ export default class Entity {
     // unlike the native `title` attribute (which the browser holds ~1s). The
     // distance feature (setup) rebinds a permanent tooltip when configured.
     if (!this.config.distanceEntity) {
-      marker.bindTooltip(this.tooltip, {
+      marker.bindTooltip(escapeHtml(this.tooltip), {
         direction: "top",
         offset: [0, -this.config.size / 2 - 4]
       });

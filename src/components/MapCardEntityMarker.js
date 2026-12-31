@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
+import { cssUrl } from "../util/Html.js";
 import "./MapCardEntityBadge";
 
 /**
@@ -56,7 +57,7 @@ export default class MapCardEntityMarker extends LitElement {
           </div>
           ${this.picture ? html`
             <div class="pill-badge pill-picture" style="border-color: ${this.color}; width: ${s}px; height: ${s}px;">
-              <div part="picture" class="entity-picture" style="background-image: url(${this.picture})"></div>
+              <div part="picture" class="entity-picture" style="background-image: ${cssUrl(this.picture)}"></div>
             </div>
           ` : html`
             <div class="pill-badge pill-initials" style="border-color: ${this.color}; color: ${this.color}; width: ${s}px; height: ${s}px; font-size: ${Math.round(s * 0.5)}px;">
@@ -144,7 +145,7 @@ export default class MapCardEntityMarker extends LitElement {
     if(this.picture) {
       const hasLabel = shouldOverlayPictureLabel(this.prefix, this.suffix, this.label);
       return html`
-        <div part="picture" class="entity-picture" style="background-image: url(${this.picture})"></div>
+        <div part="picture" class="entity-picture" style="background-image: ${cssUrl(this.picture)}"></div>
         ${hasLabel ? html`
           <div part="label" class="picture-label">
             <span class="prefix" style="display: ${this.prefix ? 'initial' : 'none'}">${this.prefix}</span>

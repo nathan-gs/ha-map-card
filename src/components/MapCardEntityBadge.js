@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { styleMap } from "lit/directives/style-map.js";
+import { cssUrl } from "../util/Html.js";
 
 export default class MapCardEntityBadge extends LitElement {
   static get properties() {
@@ -104,7 +105,7 @@ export default class MapCardEntityBadge extends LitElement {
           "--color": !this.badge.state_color ? this.badge.color : undefined,
           "--background-color": this.badge.background_color,
           "background-image": clsImageOnly
-            ? `url(${this.hass.hassUrl(this.badge.picture)})`
+            ? cssUrl(this.hass.hassUrl(this.badge.picture))
             : undefined,
           "--font-size": this.badge.hide_unit
             ? `var(--ha-font-size-m, 14px)`

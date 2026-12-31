@@ -46,7 +46,7 @@ describe("MapCardEntityMarker pill rendering (#229)", () => {
     const rendered = marker.render();
 
     expect(rendered).toContain("pill-picture");
-    expect(rendered).toContain("background-image: url(/local/avatar.jpg)");
+    expect(rendered).toContain('background-image: url("/local/avatar.jpg")');
     expect(rendered).not.toContain("pill-initials");
   });
 

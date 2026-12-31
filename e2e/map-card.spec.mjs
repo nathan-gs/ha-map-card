@@ -93,6 +93,31 @@ test("stacks the map buttons under the zoom control and they work", async ({ pag
   await expect(focusToggle).toHaveAttribute("label", "Focus on entities and history");
 });
 
+test("shows names as text, and pictures whatever their file name", async ({ page, homeAssistant }) => {
+  const name = '<img src="x" onerror="window.injected = true"> <b>Bold</b> & co';
+  await homeAssistant.mountCard({
+    ...baseConfig,
+    entities: [{ entity: "geo_location.event", history_start: "1 hour ago", history_line_color: "red" }],
+  }, {
+    "geo_location.event": {
+      state: "1",
+      attributes: at(0, 0, { friendly_name: name, entity_picture: `${TILES}/pictures/my photo (1).png` }),
+    },
+  });
+
+  const tooltip = page.locator("map-card .leaflet-tooltip");
+  await page.locator("map-card map-card-entity-marker").hover();
+  await expect(tooltip).toHaveText(name);
+  // The dots on its trail show the name as well, with the time.
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toHaveCount(0);
+  await shapes(page, "red").nth(1).dispatchEvent("mouseover");
+  await expect(tooltip).toContainText(name);
+  expect(await page.evaluate(() => window.injected)).toBeUndefined();
+
+  await expect.poll(() => homeAssistant.tileRequests).toContain("/pictures/my%20photo%20(1).png");
+});
+
 test("draws history with history_line_width in pixels or in meters", async ({ page, homeAssistant }) => {
   const history = { history_start: "2 hours ago", history_show_dots: false };
   await homeAssistant.mountCard({
