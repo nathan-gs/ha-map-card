@@ -34,3 +34,16 @@ test("fits the entities while focus_entity has no position, and then goes there"
   await updateHass({ latitude: 48.85, longitude: 2.35 });
   await expect.poll(() => page.evaluate(() => window.card.map.getCenter().lat)).toBeCloseTo(48.85, 2);
 });
+
+test("centers on focus_entity rather than on x and y", async ({ page, homeAssistant }) => {
+  await homeAssistant.mountCard({
+    ...baseConfig,
+    x: 48.85,
+    y: 2.35,
+    focus_entity: "device_tracker.mower",
+    entities: ["device_tracker.mower"],
+  }, states);
+
+  await expect(page.locator("map-card map-card-entity-marker")).toHaveCount(1);
+  expect(await page.evaluate(() => window.card.map.getCenter().lat)).toBeCloseTo(51.05, 2);
+});

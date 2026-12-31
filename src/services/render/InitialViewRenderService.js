@@ -68,19 +68,22 @@ export default class InitialViewRenderService {
   }
 
   _applyInitialView() {
-    let latLng = null;
+    let latLng;
     try {
       latLng = this.getConfiguredLatLong(this.config, this.hass);
+      this._isViewPending = false;
+      HaMapUtilities.removeWarningOnMap(this.map, this._focusWarning);
     } catch (e) {
       // A device tracker can be without a position for a while, for example
-      // after a restart of Home Assistant. Fit the entities until it has one.
+      // after a restart of Home Assistant. Until it has one, show x/y or, if
+      // those are not set, fit the entities.
       Logger.warn("[InitialViewRenderService] Unable to focus on " + this.config.focusEntity, e);
       HaMapUtilities.renderWarningOnMap(this.map, this._focusWarning);
+      latLng = this._getConfiguredCenter(this.config);
+      this._isViewPending = true;
     }
 
     if (latLng) {
-      this._isViewPending = false;
-      HaMapUtilities.removeWarningOnMap(this.map, this._focusWarning);
       Logger.debug("[InitialViewRenderService] Setting up initial view to " + latLng);
       if (typeof this.entitiesRenderService?.runAutoFit === 'function') {
         this.entitiesRenderService.runAutoFit(() => {
@@ -120,24 +123,27 @@ export default class InitialViewRenderService {
 
   /**
    * Get latLng based on configuration
-   * - Return specific x/y if set
    * - Return x/y of focused entity if provided
+   * - Return specific x/y if set
    * - Return null (default behavior)
    * @param {object} config
    * @param {object} hass
    * @returns {[number, number]|null}
    */
   getConfiguredLatLong(config, hass) {
-    if (Number.isFinite(config.x) && Number.isFinite(config.y)) {
-      return [config.x, config.y];
-    }
-
     if (config.focusEntity) {
       return this.getFocusedEntityLatLng(config.focusEntity, hass);
     }
 
-    // Default
-    return null;
+    return this._getConfiguredCenter(config);
+  }
+
+  /**
+   * @param {object} config
+   * @returns {[number, number]|null} x/y, or null when they are not both set
+   */
+  _getConfiguredCenter(config) {
+    return Number.isFinite(config.x) && Number.isFinite(config.y) ? [config.x, config.y] : null;
   }
 
   /**

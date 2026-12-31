@@ -94,7 +94,7 @@ describe("InitialViewRenderService", () => {
       expect(entitiesRenderService.setInitialView).toHaveBeenCalledTimes(1);
     });
 
-    describe("without a position to go to", () => {
+    describe("on a real map", () => {
       const at = (latitude, longitude) => ({ states: { "person.alice": { attributes: { latitude, longitude } } } });
       const unknown = { states: { "person.alice": { attributes: {} } } };
       let map, points, entitiesRenderService;
@@ -138,6 +138,20 @@ describe("InitialViewRenderService", () => {
 
         // From here on it is the initial view, not a follow
         service.render(at(51, 61));
+        expect(map.getCenter()).toMatchObject({ lat: 50, lng: 60 });
+      });
+
+      it("shows x/y until focusEntity has a position", () => {
+        const service = setup({ focusEntity: "person.alice", x: 10, y: 20 }, unknown);
+        expect(map.getCenter()).toMatchObject({ lat: 10, lng: 20 });
+        expect(entitiesRenderService.setInitialView).not.toHaveBeenCalled();
+
+        service.render(at(50, 60));
+        expect(map.getCenter()).toMatchObject({ lat: 50, lng: 60 });
+      });
+
+      it("goes to focusEntity rather than to x/y", () => {
+        setup({ focusEntity: "person.alice", x: 10, y: 20 }, at(50, 60));
         expect(map.getCenter()).toMatchObject({ lat: 50, lng: 60 });
       });
 
