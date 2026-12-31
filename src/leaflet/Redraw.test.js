@@ -43,6 +43,19 @@ describe('Tile Layer Refresh Functions', () => {
 
     });
 
+    it('should give a tile that is still loading its new URL right away', () => {
+      const tile = (current) => ({ current, active: false, el: { src: 'old-url.jpg' }, coords: { x: 0, y: 0, z: 0 } });
+      const mockLayer = {
+        _map: { _fadeAnimated: false },
+        _tiles: { loading: tile(true), otherZoom: tile(false) },
+        getTileUrl: jest.fn(() => 'new-url.jpg'),
+      };
+
+      redraw(mockLayer);
+      expect(mockLayer._tiles.loading.el.src).toBe('new-url.jpg');
+      expect(mockLayer._tiles.otherZoom.el.src).toBe('old-url.jpg');
+    });
+
     it('should not refresh if tile URL hasn\'t changed', () => {
       const mockLayer = {
         _map: {

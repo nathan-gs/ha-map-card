@@ -136,6 +136,10 @@ export default class HaMapUtilities {
   }
 
   static getEntityHistoryDate(state, suffix) {
+      // A number can have decimals, such as the "5.0" of an input_number.
+      if (!isNaN(state)) {
+        state = parseInt(state);
+      }
       // If state isn't set, defualt to hours ago is value is numeric.
       // If its not numeric, default to no suffix as likely is already be a date.
       suffix = suffix ?? (!isNaN(state) ? 'hours ago' : '');

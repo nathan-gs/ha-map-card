@@ -4,7 +4,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 jest.mock("../util/Logger.js");
 
 describe("HaLinkedEntityService", () => {
-  it("subscribes once per entity and dispatches numeric and string state changes", async () => {
+  it("subscribes once per entity and passes on states as Home Assistant sends them", async () => {
     let onMessage;
     const unsub = jest.fn();
     const hass = {
@@ -24,9 +24,9 @@ describe("HaLinkedEntityService", () => {
 
     expect(hass.connection.subscribeMessage).toHaveBeenCalledTimes(1);
 
-    onMessage({ a: { "input_number.hours": { s: "12" } } });
-    expect(cb1).toHaveBeenCalledWith(12);
-    expect(cb2).toHaveBeenCalledWith(12);
+    onMessage({ a: { "input_number.hours": { s: "12.5" } } });
+    expect(cb1).toHaveBeenCalledWith("12.5");
+    expect(cb2).toHaveBeenCalledWith("12.5");
 
     onMessage({ c: { "input_number.hours": { "+": { s: "2026-01-01" } } } });
     expect(cb1).toHaveBeenLastCalledWith("2026-01-01");
@@ -90,6 +90,9 @@ describe("HaLinkedEntityService", () => {
     expect(cb).not.toHaveBeenCalled();
 
     onMessage({ c: { "sensor.test": { "+": { s: "0" } } } });
-    expect(cb).toHaveBeenCalledWith(0);
+    expect(cb).toHaveBeenCalledWith("0");
+
+    onMessage({ c: { "sensor.test": { "+": { s: "0930" } } } });
+    expect(cb).toHaveBeenLastCalledWith("0930");
   });
 });

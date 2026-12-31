@@ -33,11 +33,16 @@ export function redraw(layerInstance) {
 
   for (const key in layerInstance._tiles) {
     const tile = layerInstance._tiles[key];
-    if (tile.current && tile.active) {
+    if (tile.current) {
       const oldsrc = tile.el.src;
       const newsrc = layerInstance.getTileUrl(tile.coords);
       if (oldsrc != newsrc) {
-        refreshTileUrl(tile, newsrc);
+        if (tile.active) {
+          refreshTileUrl(tile, newsrc);
+        } else {
+          // Still loading, so there is no image yet to keep in the meantime.
+          tile.el.src = newsrc;
+        }
       }
     }
   }

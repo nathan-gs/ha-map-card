@@ -41,6 +41,11 @@ export default class HaUrlResolveService {
     if (typeof url !== "string" || !hasTemplate(url)) {
       return url;
     }
+    // The latest result, for a template that Home Assistant renders. this.hass
+    // is from when the card was set up, so an attribute can be outdated there.
+    if (this.renderedTemplates[url] !== undefined) {
+      return this.renderedTemplates[url];
+    }
     if (isSimpleTemplate(url)) {
       return resolveSimpleTemplate(url, this.hass, {
         stateOverrides: this.states,
@@ -48,9 +53,6 @@ export default class HaUrlResolveService {
         logPrefix: "[HaUrlResolveService]",
         trim: false,
       });
-    }
-    if (this.renderedTemplates[url] !== undefined) {
-      return this.renderedTemplates[url];
     }
     return url;
   }
