@@ -3,10 +3,30 @@ import HaMapUtilities from "../util/HaMapUtilities.js";
 import Layer from "./Layer.js";
 import HaLinkedEntityService from "../services/HaLinkedEntityService.js";
 import HaDateRangeService from "../services/HaDateRangeService.js";
-import Map from 'leaflet';
+import Map, { LayerGroup } from 'leaflet';
 import TileLayer from "../leaflet/TileLayer.js";
 import WMS from "../leaflet/WMS.js";
 import HaUrlResolveService from "../services/HaUrlResolveService.js";
+
+/**
+ * Holds the layer for the current date. The layer itself is replaced with every
+ * new date; this group stays the same, so the layer control and the layer
+ * button have something to show and hide.
+ */
+class DatedLayerGroup extends LayerGroup {
+  // The layer control gives every layer a z-index, to keep their order.
+  setZIndex(zIndex) {
+    this.zIndex = zIndex;
+    return super.setZIndex(zIndex);
+  }
+
+  addLayer(layer) {
+    if (this.zIndex !== undefined) {
+      layer.setZIndex(this.zIndex);
+    }
+    return super.addLayer(layer);
+  }
+}
 
 export default class LayerWithHistory extends Layer {
 
@@ -14,8 +34,12 @@ export default class LayerWithHistory extends Layer {
   linkedEntityService;
   /** @type {HaDateRangeService} */
   dateRangeManager;
-  /** @type {TileLayer} */
-  layer;
+  /** @type {TileLayer|WMS|null} the layer that is shown */
+  layer = null;
+  /** @type {TileLayer|WMS|null} the layer for a newer date, that takes its place once loaded */
+  loadingLayer = null;
+  /** @type {DatedLayerGroup} */
+  group = new DatedLayerGroup();
 
   /**
    * 
@@ -51,26 +75,66 @@ export default class LayerWithHistory extends Layer {
 
     // Draw our new layer
     const newLayer = this.isWms ? 
-      new WMS(this.url, this.options).addTo(this.map) :
-      new TileLayer(this.url, this.options).addTo(this.map);
+      new WMS(this.url, this.options) :
+      new TileLayer(this.url, this.options);
+    this.urlResolver.registerLayer(newLayer, this.config.url);
 
-    // When its ready, remove the old one.
-    newLayer.once('load', () => {
-      if(this.layer) {
-        this.map.removeLayer(this.layer);
-        this.urlResolver.deregisterLayer(this.layer);
-      }
-      Logger.debug(`[LayerWithHistory]: Layer ${this.config.url} removed`);
-      this.urlResolver.registerLayer(newLayer, this.config.url);
-      // And make this the new layer
-      this.layer = newLayer;
-    });
+    // Drop a layer that is still loading for an earlier date. If it finished
+    // after this one, it would take its place.
+    this._removeLayer(this.loadingLayer);
+    this.loadingLayer = newLayer;
+
+    if (this.map.hasLayer(this.group)) {
+      // When its ready, remove the old one.
+      newLayer.once('load', () => {
+        if (this.loadingLayer === newLayer) {
+          this._showLoadingLayer();
+        }
+      });
+    } else {
+      // Nothing loads while the group is hidden.
+      this._showLoadingLayer();
+    }
+    this.group.addLayer(newLayer);
 
     Logger.debug(`[LayerWithHistory]: Layer refreshed with ${this.config.historyProperty}=${date}`);
   }
   
-  render() {
+  /** @private */
+  _showLoadingLayer() {
+    this._removeLayer(this.layer);
+    this.layer = this.loadingLayer;
+    this.loadingLayer = null;
+  }
 
+  /**
+   * @private
+   * @param {TileLayer|WMS|null} layer
+   */
+  _removeLayer(layer) {
+    if (!layer) {
+      return;
+    }
+    this.group.removeLayer(layer);
+    this.urlResolver.deregisterLayer(layer);
+    Logger.debug(`[LayerWithHistory]: Layer ${this.config.url} removed`);
+  }
+
+  /** @returns {DatedLayerGroup|undefined} what shows and hides this layer, if there is a date to follow */
+  render() {
+    if (this.config.historySource == 'auto' && !this.dateRangeManager && !this.config.historyStart) {
+      Logger.warn(`[LayerWithHistory]: no date range manager: ${this.dateRangeManager} or history start ${this.config.historyStart} set for layer ${this.config.url}`);
+      return undefined;
+    }
+    if (this.config.visible !== false) {
+      this.group.addTo(this.map);
+    }
+    this._followDate();
+    return this.group;
+  }
+
+  /** @private */
+  _followDate() {
     // If source is auto
     if (this.config.historySource == 'auto') {
       // if we have a manager - use it
@@ -109,10 +173,7 @@ export default class LayerWithHistory extends Layer {
            Logger.debug(`[LayerWithHistory]: WMS Layer set with fixed history_start ${historyStart}`);
            this.updateLayer(HaMapUtilities.convertToAbsoluteDate(historyStart));
         }
-
-        return;
       }
-      Logger.warn(`[LayerWithHistory]: no date range manager: ${this.dateRangeManager} or history start ${this.config.historyStart} set for layer ${this.config.url}`);
       return;
     }
 

@@ -195,6 +195,17 @@ describe("MapConfig clustering, layers, theme, and history options", () => {
     expect(new MapConfig({ x: 0.1, y: 0.1, theme_mode: "invalid" }).themeMode).toBe("auto");
   });
 
+  it("passes history_start on to the layers, for the ones that follow it", () => {
+    const cfg = new MapConfig({
+      entities: ["device_tracker.phone"],
+      history_start: "2 hours ago",
+      wms: { url: "https://wms.test", history: "time" },
+      tile_layers: [{ url: "https://tiles.test/{time}/{z}/{x}/{y}.png", history: "time" }],
+    });
+    expect(cfg.wms[0].historyStart).toBe("2 hours ago");
+    expect(cfg.tileLayers[0].historyStart).toBe("2 hours ago");
+  });
+
   it("clears top-level historyStart/historyEnd when history_date_selection is enabled", () => {
     const cfg = new MapConfig({
       x: 0.1,
