@@ -5,6 +5,20 @@ import BadgeConfig from "./BadgeConfig.js";
 import CircleConfig from "./CircleConfig.js";
 import GeoJsonConfig from "./GeoJsonConfig.js";
 
+// The actions Home Assistant can run, with the options each one needs: at
+// least one of them has to be set.
+const TAP_ACTIONS = new Map([
+  ["more-info", []],
+  ["toggle", []],
+  ["navigate", ["navigation_path"]],
+  ["url", ["url_path"]],
+  ["perform-action", ["perform_action", "service"]],
+  ["call-service", ["service", "perform_action"]],
+  ["assist", []],
+  ["fire-dom-event", []],
+  ["none", []],
+]);
+
 export default class EntityConfig {
   /** @type {string} */
   id;
@@ -174,46 +188,17 @@ export default class EntityConfig {
     );
   }
 
-  // Get tap action_data
+  // Check a tap action. Home Assistant runs it, so all its options are passed
+  // on, also the ones the card doesn't know (target, confirmation, ...).
   parseAction(tap_action) {
-    // No additional props
-    if (['more-info', 'none'].includes(tap_action.action)) {
-      return {
-        action: tap_action.action,
-      };
+    const required = TAP_ACTIONS.get(tap_action.action);
+    if (!required) {
+      throw Error(`Unknown tap action "${tap_action.action}". Ensure action on tap_action is set.`);
     }
-
-    if (tap_action.action == 'navigate') {
-      // Validate
-      if (!tap_action.navigation_path) throw new Error("'navigation_path' is required when using action 'navigate'");
-
-      return {
-        action: tap_action.action,
-        navigation_path: tap_action.navigation_path
-      };
+    if (required.length > 0 && !required.some((option) => tap_action[option])) {
+      throw new Error(`'${required[0]}' is required when using action '${tap_action.action}'`);
     }
-    if (tap_action.action == 'url') {
-      // Validate
-      if (!tap_action.url_path) throw new Error("'url_path' is required when using action 'url'");
-
-      return {
-        action: tap_action.action,
-        url_path: tap_action.url_path
-      };
-    }
-
-    if (tap_action.action == 'call-service') {
-      // Validate
-      if (!tap_action.service) throw new Error("'service' is required when using action 'call-service'");
-      return {
-        action: tap_action.action,
-        service: tap_action.service,
-        // I belive this is truely optional.
-        data: tap_action.data
-      };
-    }
-
-    throw Error(`Unknown tap action "${tap_action.action}". Ensure action on tap_action is set.`);
+    return { ...tap_action };
   }
 
   get hasHistory() {
