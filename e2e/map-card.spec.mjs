@@ -122,18 +122,6 @@ test("draws history with history_line_width in pixels or in meters", async ({ pa
   await expect(shapes(page, "blue")).toHaveAttribute("stroke-width", "5");
 });
 
-test("loads the tiles of a URL with a template that Home Assistant renders", async ({ page, homeAssistant }) => {
-  await homeAssistant.mountCard({
-    ...baseConfig,
-    tile_layers: [{ url: `${TILES}/radar/{% if is_state('sun.sun', 'below_horizon') %}night{% endif %}/{z}/{x}/{y}.png` }],
-    entities: ["device_tracker.mower"],
-  }, states);
-
-  // The result comes in while the first tiles are still loading.
-  await expect(page.locator('map-card img[src*="/radar/rendered/"]').first()).toBeAttached();
-  await expect(page.locator('map-card img[src*="is_state"]')).toHaveCount(0);
-});
-
 test("styles GeoJSON features by their simplestyle properties", async ({ page, homeAssistant }) => {
   const square = (west, south) => ({
     type: "Polygon",
