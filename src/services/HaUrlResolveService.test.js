@@ -192,6 +192,27 @@ describe("HaUrlResolveService", () => {
       ).toBe("https://radar.example/20261219/{z}/{x}/{y}.png");
     });
 
+    it("resolves state_attr() to the latest rendered value, not to the attribute at setup", () => {
+      let callback;
+      const hass = {
+        states: { "sensor.radar": { state: "ok", attributes: { version: "v1" } } },
+        connection: {
+          subscribeMessage: jest.fn((cb) => {
+            callback = cb;
+            return Promise.resolve(() => {});
+          }),
+        },
+      };
+      const service = new HaUrlResolveService(hass, {});
+      const template = "/styles/{{ state_attr('sensor.radar', 'version') }}.json";
+      const reloaded = [];
+      service.registerLayer({ setUrl: () => reloaded.push(service.resolveUrl(template)) }, template);
+      expect(service.resolveUrl(template)).toBe("/styles/v1.json");
+
+      callback({ result: "/styles/v2.json" });
+      expect(reloaded).toEqual(["/styles/v2.json"]);
+    });
+
     it("subscribes via render_template for full Jinja2 and state_attr URLs, updates shared layers, and unsubscribes on deregister/disconnect", async () => {
       let callback;
       const unsubSpy = jest.fn();

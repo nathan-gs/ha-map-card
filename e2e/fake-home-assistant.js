@@ -50,6 +50,10 @@ window.fakeHomeAssistant = {
       connection: {
         subscribeMessage: (callback, message) => {
           this.subscriptions.push(message);
+          if (message.type === "render_template") {
+            const result = message.template.replace(/{%.*%}/, "rendered");
+            setTimeout(() => callback({ result }), 20);
+          }
           if (message.type === "history/stream") {
             setTimeout(() => callback({ states: this.history(hass, message.entity_ids) }), 20);
           }

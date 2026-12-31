@@ -113,6 +113,11 @@ describe('HaMapUtilities', () => {
     it('defaults numeric states to hours ago and parses ISO strings directly', () => {
       const numeric = HaMapUtilities.getEntityHistoryDate(3, undefined);
       expect(numeric).toBeInstanceOf(Date);
+      // The state of an input_number
+      const decimals = HaMapUtilities.getEntityHistoryDate('3.0', undefined);
+      expect(Math.abs(decimals - numeric)).toBeLessThan(1000);
+      const withSuffix = HaMapUtilities.getEntityHistoryDate('3.0', 'hours ago');
+      expect(Math.abs(withSuffix - numeric)).toBeLessThan(1000);
       const iso = HaMapUtilities.getEntityHistoryDate('2026-06-01T00:00:00Z', undefined);
       expect(iso.toISOString()).toBe('2026-06-01T00:00:00.000Z');
     });

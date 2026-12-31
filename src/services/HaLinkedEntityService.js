@@ -32,9 +32,6 @@ export default class HaLinkedEntityService {
           if(message.c) state = message.c[entity]?.['+']?.s; // change?
 
           if(state != null && state !== '') {
-            // If state is a number, attempt to parse as int, otherwise assume is and pass thru direct
-            state = isNaN(state) ? state : parseInt(state);
-
             Logger.debug(`[HaLinkedEntityService] ${entity} state updated to ${state}`);
 
             // Hit callback for all listeners listing to entities changes
