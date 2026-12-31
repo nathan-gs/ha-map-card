@@ -30,6 +30,14 @@ describe("HaHistoryService", () => {
       expect(hass.connection.subscribeMessage.mock.calls[1][1].entity_ids).toEqual(["device_tracker.a", "person.a"]);
     });
 
+    it("follows a zone itself, not the trackers that are inside it (#307)", () => {
+      const hass = makeHass();
+      hass.states["zone.home"] = { attributes: { device_trackers: ["device_tracker.dog"], latitude: 51, longitude: 3 } };
+      new HaHistoryService(hass).subscribe("zone.home", new Date(), undefined, () => {}, false);
+
+      expect(hass.connection.subscribeMessage.mock.calls[0][1].entity_ids).toEqual(["zone.home"]);
+    });
+
     it("tracks only base entity when useBaseEntityOnly is true and forwards end_time", () => {
       const hass = makeHass();
       const start = new Date("2026-01-01T00:00:00Z");
