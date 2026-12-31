@@ -249,6 +249,7 @@ describe("EntitiesRenderService", () => {
       const map = {
         setView: jest.fn(),
         fitBounds: jest.fn(),
+        _loaded: true,
         getBounds: jest.fn().mockReturnValue({contains: jest.fn().mockReturnValue(true)}),
       };
       const hass = {};
@@ -280,6 +281,7 @@ describe("EntitiesRenderService", () => {
     const map = {
       setView: jest.fn(),
       fitBounds: jest.fn(),
+      _loaded: true,
       getBounds: jest.fn().mockReturnValue({contains: jest.fn().mockReturnValue(true)}),
     };
     const focusFollow = new FocusFollowConfig("contains");
@@ -310,6 +312,7 @@ describe("EntitiesRenderService", () => {
     const map = {
       setView: jest.fn(),
       fitBounds: jest.fn(),
+      _loaded: true,
       getBounds: jest.fn().mockReturnValue({contains: jest.fn().mockReturnValue(true)}),
     };
     const focusFollow = new FocusFollowConfig("contains");
@@ -340,6 +343,7 @@ describe("EntitiesRenderService", () => {
     const map = {
       setView: jest.fn(),
       fitBounds: jest.fn(),
+      _loaded: true,
       getBounds: jest.fn().mockReturnValue({contains: jest.fn().mockReturnValue(false)}),
       once: jest.fn(),
     };
@@ -371,6 +375,7 @@ describe("EntitiesRenderService", () => {
     const map = {
       setView: jest.fn(),
       fitBounds: jest.fn(),
+      _loaded: true,
       getBounds: jest.fn().mockReturnValue({contains: jest.fn().mockReturnValue(true)}),
       once: jest.fn(),
     };
@@ -405,6 +410,7 @@ describe("EntitiesRenderService", () => {
       const map = {
         setView: jest.fn(),
         fitBounds: jest.fn(),
+        _loaded: true,
         getBounds: jest.fn().mockReturnValue({ contains: jest.fn().mockReturnValue(true) }),
         on: jest.fn((event, handler) => { handlers[event] = handler; }),
         once: jest.fn((event, handler) => { onceHandlers[event] = handler; }),

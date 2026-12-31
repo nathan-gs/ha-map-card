@@ -19,6 +19,15 @@ describe('HaMapUtilities', () => {
     });
   });
 
+  describe('hasView', () => {
+    it('is true once the map has a center and a zoom', () => {
+      const map = L.map(document.createElement('div'), { zoom: 5 });
+      expect(HaMapUtilities.hasView(map)).toBe(false);
+      map.setView([51, 3], 12);
+      expect(HaMapUtilities.hasView(map)).toBe(true);
+    });
+  });
+
   describe('convertToAbsoluteDate', () => {
     it('returns null for "now"', () => {
       expect(HaMapUtilities.convertToAbsoluteDate('now')).toBeNull();
