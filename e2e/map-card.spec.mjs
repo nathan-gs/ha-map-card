@@ -56,6 +56,24 @@ test("loads as a custom card and draws a map with a marker for each entity", asy
   expect(pickerEntry.documentationURL).toMatch(/^https:\/\//);
 });
 
+test("shows a new icon of an entity on its marker", async ({ page, homeAssistant }) => {
+  const { "device_tracker.mower": mower } = states;
+  await homeAssistant.mountCard({
+    ...baseConfig,
+    entities: [{ entity: "device_tracker.mower", display: "icon" }],
+  }, { "device_tracker.mower": { ...mower, attributes: { ...mower.attributes, icon: "mdi:battery-50" } } });
+
+  const icon = page.locator("map-card map-card-entity-marker ha-icon");
+  await expect(icon).toHaveAttribute("icon", "mdi:battery-50");
+  await page.evaluate(() => {
+    const { hass } = window.card;
+    const entity = hass.states["device_tracker.mower"];
+    const changed = { ...entity, attributes: { ...entity.attributes, icon: "mdi:battery-40" } };
+    window.card.hass = { ...hass, states: { ...hass.states, "device_tracker.mower": changed } };
+  });
+  await expect(icon).toHaveAttribute("icon", "mdi:battery-40");
+});
+
 test("stacks the map buttons under the zoom control and they work", async ({ page, homeAssistant }) => {
   await homeAssistant.mountCard({
     ...baseConfig,
